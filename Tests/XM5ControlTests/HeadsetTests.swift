@@ -123,7 +123,7 @@ func capturedState() throws -> HeadsetState {
     #expect(changes.count == 2 && !changes.contains { $0.reconnects })
     let improved = changes.reduce(start) { $1.applied(to: $0) }
     #expect(SoundSnapshot.bestSoundChanges(from: improved).isEmpty)
-    let snapshot = SoundSnapshot(noise: start.noise, dsee: start.dsee, priority: start.priority, micGuard: false)
+    let snapshot = SoundSnapshot(noise: start.noise, dsee: start.dsee, priority: start.priority, mic: .system)
     #expect(snapshot.restoreChanges(from: improved).reduce(improved) { $1.applied(to: $0) } == start)
 }
 
@@ -131,7 +131,20 @@ func capturedState() throws -> HeadsetState {
     let headset = InputDevice(id: 1, name: "WH-1000XM5", transport: kAudioDeviceTransportTypeBluetooth)
     let builtIn = InputDevice(id: 2, name: "MacBook Pro Microphone", transport: kAudioDeviceTransportTypeBuiltIn)
     let usb = InputDevice(id: 3, name: "USB Mic", transport: kAudioDeviceTransportTypeUSB)
-    #expect(InputDevice.replacement(for: headset, among: [usb, headset, builtIn]) == builtIn)
-    #expect(InputDevice.replacement(for: usb, among: [usb, headset, builtIn]) == nil)
-    #expect(InputDevice.replacement(for: headset, among: [usb, headset]) == nil)
+    let all = [usb, headset, builtIn]
+    func pick(_ current: InputDevice?, _ choice: MicChoice, lid: Bool = false, chosen: Bool = false, from devices: [InputDevice]? = nil) -> InputDevice? {
+        InputDevice.replacement(for: current, among: devices ?? all, choice: choice, lidClosed: lid, justChosen: chosen)
+    }
+    #expect(pick(headset, .automatic) == builtIn)
+    #expect(pick(builtIn, .automatic) == nil)
+    #expect(pick(builtIn, .automatic, lid: true) == headset)
+    #expect(pick(headset, .automatic, lid: true) == nil)
+    #expect(pick(headset, .automatic, from: [usb, headset]) == nil)
+    #expect(pick(headset, .mac, lid: true) == builtIn)
+    #expect(pick(builtIn, .headphones) == headset)
+    #expect(pick(builtIn, .headphones, from: [usb, builtIn]) == nil)
+    #expect(pick(headset, .system) == nil)
+    // A mic picked elsewhere stays until the person chooses again in the app.
+    #expect(pick(usb, .automatic) == nil && pick(usb, .headphones) == nil)
+    #expect(pick(usb, .headphones, chosen: true) == headset)
 }

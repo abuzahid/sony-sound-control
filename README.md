@@ -17,8 +17,8 @@ A Mac menu bar app for Sony 1000X headphones and earbuds, built and tested on th
 - Headphone volume
 - Equalizer with the bands your model has, Clear Bass where available, Sony's presets, and your own saved curves
 - DSEE, and connection priority (sound quality or stability)
-- Mic Guard, which keeps the Mac's own microphone as input so apps can't push the headphones into low-quality call mode
-- **Use best sound**, which turns on noise cancelling, DSEE and Mic Guard in one click, with undo
+- Microphone choice. **Automatic** uses the Mac's mic, so the headphones stay out of low-quality call mode, and the headphone mic when the lid is closed. You can also always use one, or let macOS choose
+- **Use best sound**, which turns on noise cancelling, DSEE and the automatic microphone in one click, with undo
 
 **Headset**
 - Speak-to-Chat, with sensitivity and resume time
@@ -116,9 +116,9 @@ The app does not install firmware itself. Sony provides updates through its Soun
 | Problem | Try this |
 | --- | --- |
 | The app does not connect | Check that the headphones are connected in macOS Bluetooth settings and that the app is allowed to use Bluetooth. Close other apps that control the headphones. |
-| Music sounds thin or muffled, or the app shows "Call mode" | An app is using the headphone microphone, and XM5 Control names it. System Settings does this while its Sound page is open. Click **Use the Mac's mic**, or turn on Mic Guard. |
+| Music sounds thin or muffled, or the app shows "Call mode" | An app is using the headphone microphone, and XM5 Control names it. System Settings does this while its Sound page is open. Set **Microphone** to **Automatic**. If it stays, choose the Mac's mic inside that app. |
 | The headphones are missing from the microphone list | Disconnect them in the Mac's Bluetooth menu and connect them again. |
-| People can't hear you through the headphones | Mic Guard is on. Turn it off for the call. |
+| People can't hear you through the headphones | The Mac's mic is in use. Move closer to it, or set **Microphone** to **Headphone mic** for the call. |
 | The sound is too quiet | Raise **Volume** on the Sound page, and the volume on the device that is playing. Try the **Flat** equalizer preset. On an iPhone, check **Settings > Sounds & Haptics > Headphone Safety**. |
 | A phone won't connect | Turn on **Connect to two devices** on the Devices page and follow the steps there. |
 
@@ -151,7 +151,7 @@ APP="build/XM5 Control.app/Contents/MacOS/XM5Control"
 | --- | --- |
 | `Sources/XM5Control/Link` | Bluetooth channel and Sony's message framing |
 | `Sources/XM5Control/Headset` | Decoding replies, and writing and confirming each setting |
-| `Sources/XM5Control/Mac` | Mic Guard, the power-off timer, two-device switching and Mac audio state |
+| `Sources/XM5Control/Mac` | Microphone choice, the power-off timer, two-device switching and Mac audio state |
 | `Sources/XM5Control/UI` | Main window, menu bar panel and snapshots |
 | `Sources/XM5Control/App` | App startup, shared state and the hardware check |
 | `Tests` | Unit tests, mostly using replies captured from real headphones |

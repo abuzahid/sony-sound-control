@@ -14,7 +14,7 @@ struct SoundSnapshot: Equatable, Sendable {
     var noise: NoiseControl?
     var dsee: Bool?
     var priority: ConnectionPriority?
-    var micGuard: Bool
+    var mic: MicChoice
 
     /// Only the differences are written; an unneeded priority write would restart the Bluetooth link.
     static func bestSoundChanges(from state: HeadsetState) -> [HeadsetChange] {
@@ -61,20 +61,20 @@ final class AppModel {
     }
 
     var hasBestSound: Bool {
-        headset.isConnected && SoundSnapshot.bestSoundChanges(from: headset.shown).isEmpty && mic.isOn
+        headset.isConnected && SoundSnapshot.bestSoundChanges(from: headset.shown).isEmpty && mic.protectsQuality
     }
 
     func applyBestSound() {
         let state = headset.shown
-        beforeBestSound = SoundSnapshot(noise: state.noise, dsee: state.dsee, priority: state.priority, micGuard: mic.isOn)
+        beforeBestSound = SoundSnapshot(noise: state.noise, dsee: state.dsee, priority: state.priority, mic: mic.choice)
         SoundSnapshot.bestSoundChanges(from: state).forEach(headset.perform)
-        mic.setOn(true)
+        if !mic.protectsQuality { mic.choose(.automatic) }
     }
 
     func undoBestSound() {
         guard let snapshot = beforeBestSound else { return }
         snapshot.restoreChanges(from: headset.shown).forEach(headset.perform)
-        mic.setOn(snapshot.micGuard)
+        mic.choose(snapshot.mic)
         beforeBestSound = nil
     }
 

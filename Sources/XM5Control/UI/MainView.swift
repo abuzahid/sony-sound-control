@@ -69,7 +69,7 @@ private struct Rail: View {
                     if model.mic.headsetMicInUse {
                         fact("exclamationmark.triangle.fill", "Call mode, lower quality").foregroundStyle(.orange)
                         Text(model.mic.callModeReason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        if model.mic.input?.isHeadset == true { Button("Use the Mac's mic") { model.mic.useMacMic() } }
+                        if model.mic.input?.isHeadset == true { Button("Use the Mac's mic") { model.mic.choose(.mac) } }
                     } else if let input = model.mic.input {
                         fact("mic", input.name)
                     }
@@ -197,7 +197,10 @@ private struct SoundPage: View {
             if let on = state.dsee {
                 ToggleRow(title: state.dseeName, detail: "Restores high-frequency detail lost in compressed audio. Uses more battery.", isOn: on) { headset.perform(.dsee($0)) }
             }
-            ToggleRow(title: "Mic Guard", detail: "Keeps the Mac's own microphone as input, so apps can't push the headphones into low-quality call mode. Turn it off to talk through the headphones.", isOn: model.mic.isOn) { model.mic.setOn($0) }
+            SettingRow(title: "Microphone", detail: model.mic.choice.detail) { MicPicker(mic: model.mic).fixedSize() }
+            if model.mic.choice == .headphones, model.headset.isConnected, !model.mic.hasHeadsetMic {
+                Text("macOS does not see the headphone mic. Disconnect the headphones in the Bluetooth menu and connect them again.").font(.callout).foregroundStyle(.orange)
+            }
             if let priority = state.priority {
                 SettingRow(title: "Connection priority", detail: "Choose stability if the sound drops out.") {
                     Button(priority == .soundQuality ? "Switch to stability" : "Switch to sound quality") { askPriority = true }
@@ -390,6 +393,16 @@ private struct DevicesPage: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(number)").fontWeight(.semibold).foregroundStyle(Color.petrol).monospacedDigit().frame(width: 14, alignment: .trailing)
             Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct MicPicker: View {
+    let mic: MicGuard
+
+    var body: some View {
+        Picker("Microphone", selection: Binding(get: { mic.choice }, set: { mic.choose($0) })) {
+            ForEach(MicChoice.allCases, id: \.self) { Text($0.title).tag($0) }
         }
     }
 }
