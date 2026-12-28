@@ -27,10 +27,19 @@ A Mac menu bar app for Sony WH-1000XM5 headphones. It talks to the headphones di
 
 The menu bar shows the battery level and gives quick access to the main controls.
 
+## Supported models
+
+| Model | Supported |
+| --- | --- |
+| Sony WH-1000XM5 | Yes, tested with firmware 2.5.1 |
+| Any other model, including WH-1000XM4, WH-1000XM6 and WF-1000XM5 earbuds | No |
+
+The app looks for a paired device with "WH-1000XM5" in its Bluetooth name and ignores everything else. If you have renamed your headphones, keep "WH-1000XM5" somewhere in the name. Other Sony models may use similar messages, but their features differ and none have been tested.
+
 ## Requirements
 
 - macOS 15 or later (developed and tested on an Apple silicon Mac)
-- Sony WH-1000XM5 (tested with firmware 2.5.1), already paired with the Mac
+- A [supported model](#supported-models), already paired with the Mac
 - Xcode, to build the app
 
 ## Install
