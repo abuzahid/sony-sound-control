@@ -3,7 +3,7 @@ import Foundation
 /// `--check FILE [--reconnects]`: changes each setting on the real headset, confirms it, and restores it.
 @MainActor
 enum HardwareCheck {
-    static func run(output: URL, reconnects: Bool, powerOff: Bool, handoff: Bool) async -> Int32 {
+    static func run(output: URL, reconnects: Bool, powerOff: Bool, handoff: Bool, scenes: Bool) async -> Int32 {
         var lines: [String] = [], failed = 0
         func log(_ line: String) {
             lines.append(line)
@@ -31,6 +31,24 @@ enum HardwareCheck {
             }
             log(headset.isConnected ? "NOT TURNED OFF" : "PASS headset turned off")
             return headset.isConnected ? 1 : 0
+        }
+
+        if scenes {
+            // Applies each starter scene, confirms it on the headset, and undoes it.
+            let store = Scenes(headset: headset, mic: AppModel.shared.mic, stores: false)
+            let mic = AppModel.shared.mic.choice
+            for scene in SoundScene.starters(equalizer: original.equalizer) {
+                store.apply(scene)
+                await headset.settle()
+                let applied = scene.isActive(headset.state, mic: AppModel.shared.mic.choice)
+                store.undo()
+                await headset.settle()
+                let restored = headset.state.noise == original.noise && headset.state.equalizer == original.equalizer
+                    && headset.state.dsee == original.dsee && headset.state.speakToChat == original.speakToChat && AppModel.shared.mic.choice == mic
+                if !applied || !restored { failed += 1 }
+                log("\(applied ? "PASS" : "FAIL") \(scene.name) applied, \(restored ? "PASS" : "FAIL") restored")
+            }
+            return failed == 0 ? 0 : 1
         }
 
         if handoff {

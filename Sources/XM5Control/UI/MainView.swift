@@ -6,10 +6,11 @@ struct MainView: View {
     @State var page: Page = .sound
 
     enum Page: String, CaseIterable {
-        case sound = "Sound", headset = "Headset", devices = "Devices"
+        case sound = "Sound", scenes = "Scenes", headset = "Headset", devices = "Devices"
         var symbol: String {
             switch self {
             case .sound: "slider.vertical.3"
+            case .scenes: "square.stack"
             case .headset: "headphones"
             case .devices: "laptopcomputer.and.iphone"
             }
@@ -19,13 +20,14 @@ struct MainView: View {
     var body: some View {
         HStack(spacing: 0) {
             Rail(model: model, page: $page).frame(width: 224)
-            Color.primary.opacity(0.12).frame(width: 1)
+            Color(nsColor: .separatorColor).frame(width: 1)
             Group {
-                if model.headset.isConnected || page == .devices {
+                if model.headset.isConnected || page == .devices || page == .scenes {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 30) {
                             switch page {
                             case .sound: SoundPage(model: model)
+                            case .scenes: ScenesPage(model: model)
                             case .headset: HeadsetPage(model: model)
                             case .devices: DevicesPage(model: model)
                             }
@@ -296,7 +298,19 @@ private struct HeadsetPage: View {
             }
         }
         VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "Keyboard shortcuts")
+            SettingRow(title: "Noise cancelling or Ambient Sound", detail: "Shortcuts work from any app. Each scene can have its own, on the Scenes page.") { ShortcutField(keys: model.keys, action: HotKeys.noise) }
+            SettingRow(title: "Switch the sound between devices") { ShortcutField(keys: model.keys, action: HotKeys.source) }
+        }
+        VStack(alignment: .leading, spacing: 16) {
             SectionTitle(text: "This app")
+            ToggleRow(title: "Low battery alert", detail: "Sends a notification at 20% and at 10%.", isOn: model.battery.isOn) { model.battery.setOn($0) }
+            if model.battery.isOn, model.battery.isBlocked {
+                HStack(spacing: 10) {
+                    Text("macOS is blocking notifications from XM5 Control.").font(.callout).foregroundStyle(.orange)
+                    Button("Open Notification settings") { openSettings("com.apple.Notifications-Settings.extension") }.buttonStyle(.link)
+                }
+            }
             ToggleRow(title: "Open at login", isOn: model.opensAtLogin) { model.setOpensAtLogin($0) }
             if let firmware = state.firmware {
                 let check = FirmwareCheck(firmware, model: state.model)
@@ -375,6 +389,7 @@ private struct DevicesPage: View {
             }
             if headset.isConnected, headset.shown.canSwitchSource {
                 ToggleRow(title: "Switch to whichever plays last", detail: "Sound started on this Mac takes over from the other device. If the other device starts playing, this Mac pauses. Notifications do not pause it.", isOn: model.handoff.isOn) { model.handoff.setOn($0) }
+                ToggleRow(title: "Pause this Mac during phone calls", detail: "Pauses what is playing when you take a call on the other device, and resumes it when you hang up.", isOn: model.calls.isOn) { model.calls.setOn($0) }
                 SettingRow(title: "Sound from") { SourcePicker(model: model).fixedSize() }
             }
         }

@@ -4,6 +4,8 @@ A Mac menu bar app for Sony 1000X headphones and earbuds, built and tested on th
 
 <img src="docs/sound.png" width="560" alt="The Sound page, with noise control, the equalizer and quality settings">
 
+<img src="docs/scenes.png" width="560" alt="The Scenes page">
+
 <img src="docs/devices.png" width="560" alt="The Devices page, with switching between two devices">
 
 <img src="docs/headset.png" width="560" alt="The Headset page, with the power-off timer"> <img src="docs/menu.png" width="220" alt="The menu bar panel">
@@ -23,6 +25,11 @@ You only see the controls your model reports.
 - **Connection priority:** sound quality or a stable connection
 - **Use best sound:** noise cancelling, DSEE, sound quality priority and the automatic microphone in one click, with undo
 
+### Scenes
+- **One click for several settings:** noise control, equalizer, DSEE, Speak-to-Chat and microphone. Starts with Meeting, Focus and Music, which you can edit or delete
+- **Start by themselves:** during calls on the Mac (including Google Meet in a browser), while an app is open, or at a set time ([details](#automatic-scenes))
+- **Undo:** puts back your earlier settings, except any you have changed since
+
 ### Microphone
 - **Automatic:** the Mac's mic for better sound, or the headphone mic when the Mac's lid is closed
 - **Manual:** always the Mac's mic, always the headphone mic, or let macOS choose
@@ -33,6 +40,7 @@ You only see the controls your model reports.
 - **Latest device wins:** starting sound on one device pauses the other ([details](#using-two-devices))
 - **Notifications don't pause your music:** the sound returns to the Mac by itself
 - **Calls are left alone:** the app does not move the sound to the Mac during a call
+- **Pause during phone calls:** pauses the Mac when you take a call on the phone, and resumes it when you hang up
 - **Sound from:** choose the device yourself
 
 ### Headset
@@ -43,6 +51,8 @@ You only see the controls your model reports.
 
 ### Mac app
 - **Menu bar panel:** battery level and the main controls, without opening the window
+- **Keyboard shortcuts:** for noise control, switching devices and each scene, from any app
+- **Low battery alert:** a notification at 20% and at 10%
 - **Status at a glance:** battery, charging, Bluetooth audio format and current microphone
 - **Confirmed changes:** each setting is read back from the headphones, and you are told if they refuse it
 - **Reconnects by itself** after sleep or when the headphones are turned on again
@@ -93,16 +103,29 @@ Sony's headphones normally stay with the first device until it stops. With **Swi
 | The Mac starts playing while the headphones are on the phone | Pauses the phone if it is playing, then moves the sound to the Mac | The move took about 0.2 seconds. Works in everyday use |
 | The headphones move to the phone while the Mac plays, and the phone reports playback | Pauses the Mac after about a second | Works in everyday use |
 | The headphones move to the phone for a notification or another short sound | Leaves the Mac playing and brings the sound back after about 2.5 seconds | Works in everyday use |
-| You take a call on the phone | Leaves the sound on the phone during the call, then brings it back to the Mac. The Mac is not paused | Not fully tested yet |
+| You take a call on the phone | Pauses the Mac and leaves the sound on the phone. After you hang up, the Mac resumes if the app paused it | Not tested with a real call yet |
 | The phone starts but the headphones stay on the Mac | Nothing, because the app is not told. Choose the phone under **Sound from** | |
 
 - It works only while the app is open and connected, on models that report source switching.
-- It does nothing during a call. macOS alert sounds do not cause a switch.
+- If the headphones report a ringing phone as a call, the Mac pauses while it rings, and resumes if you decline.
+- It does not switch devices during a call. macOS alert sounds do not cause a switch.
 - The app cannot lower one device and mix in the other. While a phone alert plays, the Mac keeps playing but you don't hear it.
 - The Mac may not be able to take over while an app uses the headphone microphone. The app tries three times.
 - If the phone takes the sound repeatedly within 30 seconds, the app treats it as playing and pauses the Mac.
 - An app that keeps its audio running while silent does not count as starting again.
-- Pausing the Mac uses a private macOS function, because there is no public one. If Apple removes it, the Mac will not pause.
+- Pausing and resuming the Mac uses a private macOS function, because there is no public one. If Apple removes it, the Mac will not pause or resume.
+
+## Automatic scenes
+
+Open **Scenes**, click **Edit** and choose when the scene starts:
+
+| Start | Begins | Ends |
+| --- | --- | --- |
+| During calls on this Mac | About 2 seconds after an app both uses a microphone and plays sound | 5 seconds after it stops |
+| When an app is open | When you open the app, or when the headphones connect while it is open | When you quit the app |
+| At a set time | At that time, if the headphones are connected | It stays on |
+
+When a scene ends, your earlier settings return, except any you changed yourself in the meantime. If two scenes overlap, the newest one wins.
 
 ## The power-off timer
 
@@ -146,7 +169,7 @@ The app does not install firmware itself. Sony provides updates through its Soun
 - The WH-1000XM5 acknowledges but refuses changes to the touch panel setting, so the app has no switch for it.
 - macOS does not support LDAC. AAC is the best codec available.
 - The app cannot install firmware. See [Firmware](#firmware).
-- Not yet tested on real headphones: changing connection priority, the timer's power-off command, and the automatic microphone with the lid closed.
+- Not yet tested on real headphones: changing connection priority, the timer's power-off command, the automatic microphone with the lid closed, and pausing for a real phone call.
 
 ## Development
 
@@ -163,6 +186,7 @@ APP="build/XM5 Control.app/Contents/MacOS/XM5Control"
 "$APP" --check report.txt --reconnects  # does the same for the two-device setting; they disconnect briefly
 "$APP" --check report.txt --power-off   # turns them off, if there is silence within 45 seconds
 "$APP" --check report.txt --handoff     # checks switching between two connected devices
+"$APP" --check report.txt --scenes      # applies and undoes each starter scene
 "$APP" --snapshot folder                # renders the interface to PNG files
 ```
 
@@ -170,7 +194,8 @@ APP="build/XM5 Control.app/Contents/MacOS/XM5Control"
 | --- | --- |
 | `Sources/XM5Control/Link` | Bluetooth channel and Sony's message framing |
 | `Sources/XM5Control/Headset` | Decoding replies, and writing and confirming each setting |
-| `Sources/XM5Control/Mac` | Microphone choice, the power-off timer, two-device switching and Mac audio state |
+| `Sources/XM5Control/Mac` | Microphone choice, the power-off timer, two-device switching, phone calls, battery alerts and Mac audio state |
+| `Sources/XM5Control/Scenes` | Scenes, and what starts them |
 | `Sources/XM5Control/UI` | Main window, menu bar panel and snapshots |
 | `Sources/XM5Control/App` | App startup, shared state and the hardware check |
 | `Tests` | Unit tests, mostly using replies captured from real headphones |

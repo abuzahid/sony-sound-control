@@ -47,6 +47,13 @@ enum AudioHardware {
         })
     }
 
+    /// True while one app both records and plays, which is what a call does. Music and dictation do only one.
+    static func isMacInCall() -> Bool {
+        objects(kAudioHardwarePropertyProcessObjectList).contains {
+            read($0, kAudioProcessPropertyIsRunningInput, UInt32(0)) != 0 && read($0, kAudioProcessPropertyIsRunningOutput, UInt32(0)) != 0
+        }
+    }
+
     /// The name of an app recording from the headset, which is what puts it in call mode.
     static func appUsingHeadsetMic() -> String? {
         for process in objects(kAudioHardwarePropertyProcessObjectList) where read(process, kAudioProcessPropertyIsRunningInput, UInt32(0)) != 0 {

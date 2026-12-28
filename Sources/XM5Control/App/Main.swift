@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if let i = arguments.firstIndex(of: "--check"), i + 1 < arguments.count {
             Task { exit(await HardwareCheck.run(output: URL(fileURLWithPath: arguments[i + 1]), reconnects: arguments.contains("--reconnects"), powerOff: arguments.contains("--power-off"),
-                                              handoff: arguments.contains("--handoff"))) }
+                                              handoff: arguments.contains("--handoff"), scenes: arguments.contains("--scenes"))) }
             return
         }
         AppModel.shared.start()

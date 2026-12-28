@@ -4,7 +4,7 @@ import IOKit
 import Observation
 
 /// Which microphone the Mac should offer to apps.
-enum MicChoice: String, CaseIterable, Sendable {
+enum MicChoice: String, CaseIterable, Codable, Sendable {
     case automatic, mac, headphones, system
 
     var title: String {
@@ -57,7 +57,8 @@ struct InputDevice: Equatable, Sendable {
 @Observable
 final class MicGuard {
     /// Older versions stored an on/off switch, where off meant leaving the choice to macOS.
-    private(set) var choice = UserDefaults.standard.string(forKey: "micChoice").flatMap(MicChoice.init)
+    private(set) var choice: MicChoice
+    private static let stored = UserDefaults.standard.string(forKey: "micChoice").flatMap(MicChoice.init)
         ?? (UserDefaults.standard.object(forKey: "micGuard") as? Bool == false ? .system : .automatic)
     private(set) var hasHeadsetMic = true
     private(set) var input: InputDevice?
@@ -67,6 +68,8 @@ final class MicGuard {
     var callModeReason: String { "\(headsetMicApp ?? "An app") is using the headphone mic, so sound quality is reduced." }
 
     @ObservationIgnored private var timer: Timer?
+
+    init(demo: MicChoice? = nil) { choice = demo ?? Self.stored }
 
     func start() {
         for selector in [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices] {

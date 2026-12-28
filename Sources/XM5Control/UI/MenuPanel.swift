@@ -20,6 +20,13 @@ struct MenuPanel: View {
                         SourcePicker(model: model).labelsHidden().frame(maxWidth: 180)
                     }
                 }
+                if !model.scenes.list.isEmpty {
+                    HStack {
+                        Text("Scene")
+                        Spacer()
+                        SceneMenu(scenes: model.scenes).fixedSize()
+                    }
+                }
                 if state.equalizer != nil {
                     HStack {
                         Text("Equalizer")

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import ServiceManagement
 
-struct SavedCurve: Codable, Equatable, Identifiable, Sendable {
+struct SavedCurve: Codable, Equatable, Hashable, Identifiable, Sendable {
     var name: String
     var clearBass: Int?
     var bands: [Int]
@@ -40,16 +40,26 @@ final class AppModel {
     static let shared = AppModel()
 
     let headset = HeadsetController()
-    let mic = MicGuard()
+    let mic: MicGuard
     let idle: IdlePowerOff
     let handoff: SourceHandoff
+    let calls: CallPause
+    let battery: BatteryAlert
+    let scenes: Scenes
+    let keys: HotKeys
     private(set) var beforeBestSound: SoundSnapshot?
     private(set) var curves: [SavedCurve]
     private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
 
-    init() {
+    /// `isDemo` keeps the person's own scenes and shortcuts out of design snapshots.
+    init(isDemo: Bool = false) {
+        mic = MicGuard(demo: isDemo ? .automatic : nil)
         idle = IdlePowerOff(headset: headset)
         handoff = SourceHandoff(headset: headset)
+        calls = CallPause(headset: headset)
+        battery = BatteryAlert(headset: headset)
+        scenes = Scenes(headset: headset, mic: mic, stores: !isDemo)
+        keys = HotKeys(stores: !isDemo)
         curves = UserDefaults.standard.data(forKey: "curves").flatMap { try? JSONDecoder().decode([SavedCurve].self, from: $0) } ?? []
     }
 
@@ -57,7 +67,35 @@ final class AppModel {
         headset.start()
         mic.start()
         idle.start()
+        handoff.onPause = { [calls] in calls.switchPaused(apps: $0) }
         handoff.start()
+        calls.start()
+        battery.start()
+        scenes.start()
+        keys.perform = { [weak self] in self?.run($0) }
+        keys.start()
+    }
+
+    /// A keyboard shortcut was pressed.
+    private func run(_ action: String) {
+        guard headset.isConnected else { return }
+        let state = headset.shown
+        switch action {
+        case HotKeys.noise:
+            guard var noise = state.noise else { return }
+            let next: NoiseMode = noise.mode == .ambient ? .noiseCancelling : .ambient
+            noise.mode = state.noiseModes.contains(next) ? next : .off
+            headset.perform(.noise(noise))
+        case HotKeys.source:
+            if state.canSwitchSource, let other = state.devices.first(where: { $0 != state.source }) { handoff.choose(other) }
+        default:
+            if let scene = scenes.list.first(where: { HotKeys.scene($0.id) == action }) { scenes.apply(scene) }
+        }
+    }
+
+    func deleteScene(_ scene: SoundScene) {
+        keys.set(nil, for: HotKeys.scene(scene.id))
+        scenes.delete(scene)
     }
 
     var hasBestSound: Bool {

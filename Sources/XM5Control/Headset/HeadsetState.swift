@@ -1,6 +1,6 @@
 import Foundation
 
-enum NoiseMode: String, CaseIterable, Sendable {
+enum NoiseMode: String, CaseIterable, Codable, Sendable {
     case noiseCancelling, ambient, off
     var title: String {
         switch self {

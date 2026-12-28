@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import OSLog
 
-/// Pauses whichever Mac app is playing, the same way a keyboard's media key does.
+/// Pauses and resumes whichever Mac app is playing, the same way a keyboard's media key does.
 /// macOS has no public call for this, so it is looked up at run time and simply does nothing if Apple removes it.
 enum MacMedia {
     private typealias Send = @convention(c) (UInt32, CFDictionary?) -> Bool
@@ -13,6 +13,7 @@ enum MacMedia {
     }()
 
     static func pause() { _ = send?(1, nil) }
+    static func play() { _ = send?(0, nil) }
 }
 
 /// Decides who gives way when both devices play. Pure so the rules can be tested.
@@ -95,6 +96,9 @@ final class SourceHandoff {
     @ObservationIgnored private var isAsking = false
     private static let log = Logger(subsystem: "local.xm5control", category: "handoff")
 
+    /// Told when this pauses the Mac, in case it was a ringing phone.
+    @ObservationIgnored var onPause: (Set<UInt32>) -> Void = { _ in }
+
     init(headset: HeadsetController) { self.headset = headset }
 
     func start() {
@@ -123,7 +127,9 @@ final class SourceHandoff {
         switch action {
         case .takeOver, .returnToMac:
             if let device = state.devices.first(where: { $0.address == mac }) { Task { await headset.switchSource(to: device, quietly: true) } }
-        case .pauseMac: MacMedia.pause()
+        case .pauseMac:
+            MacMedia.pause()
+            onPause(now.macApps)
         case nil: break
         }
         if rule.isDeciding, !isAsking {

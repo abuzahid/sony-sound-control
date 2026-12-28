@@ -6,7 +6,7 @@ import SwiftUI
 enum Snapshots {
     static func write(to folder: URL) async {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let model = AppModel()
+        let model = AppModel(isDemo: true)
         var demo = HeadsetState()
         demo.model = "WH-1000XM5"; demo.firmware = "2.5.1"; demo.battery = 50; demo.codec = 2
         demo.noise = NoiseControl(mode: .ambient, ambientLevel: 12, voiceFocus: true)
@@ -41,11 +41,15 @@ enum Snapshots {
         model.headset.loadDemo(newer)
         await render(MainView(model: model), "sound-xm6", 860, 970, false, folder)
         model.headset.loadDemo(demo)
+        var meeting = model.scenes.list[0]
+        meeting.start = .macCall
+        model.scenes.save(meeting)
+        await render(SceneEditor(model: model, scene: meeting), "scene-editor", 460, 560, false, folder)
         for dark in [false, true] {
             for page in MainView.Page.allCases {
-                await render(MainView(model: model, page: page), "\(page)-\(dark ? "dark" : "light")", 860, page == .sound ? 970 : 700, dark, folder)
+                await render(MainView(model: model, page: page), "\(page)-\(dark ? "dark" : "light")", 860, page == .sound ? 970 : page == .headset ? 860 : 740, dark, folder)
             }
-            await render(MenuPanel(model: model).background(Color(nsColor: .windowBackgroundColor)), "menu-\(dark ? "dark" : "light")", 310, 500, dark, folder)
+            await render(MenuPanel(model: model).background(Color(nsColor: .windowBackgroundColor)), "menu-\(dark ? "dark" : "light")", 310, 540, dark, folder)
         }
     }
 
