@@ -8,7 +8,7 @@ struct InputDevice: Equatable, Sendable {
     var name: String
     var transport: UInt32
 
-    var isHeadset: Bool { transport == kAudioDeviceTransportTypeBluetooth && name.contains("WH-1000XM5") }
+    var isHeadset: Bool { transport == kAudioDeviceTransportTypeBluetooth && SonyFamily.isSupported(name: name) }
 
     /// Only the built-in mic counts: picking an arbitrary device (a phone, a virtual cable) would surprise people.
     static func replacement(for current: InputDevice?, among all: [InputDevice]) -> InputDevice? {

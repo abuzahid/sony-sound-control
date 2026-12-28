@@ -35,6 +35,9 @@ final class IdlePowerOff {
 
     init(headset: HeadsetController) { self.headset = headset }
 
+    /// Needs a headset that can be turned off remotely and told not to turn itself off.
+    var isAvailable: Bool { headset.state.powerOffCommand != nil && headset.state.playbackRead != nil && headset.state.autoPowerOffOptions.contains(.never) }
+
     func start() {
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -64,7 +67,7 @@ final class IdlePowerOff {
     }
 
     private func tick() {
-        guard isOn, headset.isConnected else {
+        guard isOn, headset.isConnected, isAvailable else {
             clock.reset()
             wasConnected = false
             if turnsOffAt != nil { turnsOffAt = nil }

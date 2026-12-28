@@ -61,7 +61,7 @@ struct NoisePicker: View {
         if let noise = headset.shown.noise {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    ForEach(NoiseMode.allCases, id: \.self) { mode in
+                    ForEach(headset.shown.noiseModes, id: \.self) { mode in
                         modeButton(mode, selected: noise.mode == mode) {
                             headset.perform(.noise(.init(mode: mode, ambientLevel: noise.ambientLevel, voiceFocus: noise.voiceFocus)))
                         }
@@ -75,15 +75,15 @@ struct NoisePicker: View {
                             var next = noise
                             next.ambientLevel = Int(value.rounded())
                             headset.perform(.noise(next))
-                        }), in: 0...20)
+                        }), in: Double(headset.shown.ambientRange.lowerBound)...Double(max(headset.shown.ambientRange.upperBound, headset.shown.ambientRange.lowerBound + 1)))
                         .accessibilityLabel("Outside sound level")
                         Text("\(noise.ambientLevel)").monospacedDigit().frame(width: 24, alignment: .trailing)
                     }
-                    Toggle("Focus on voices", isOn: Binding(get: { noise.voiceFocus }, set: {
+                    if headset.shown.hasVoiceFocus { Toggle("Focus on voices", isOn: Binding(get: { noise.voiceFocus }, set: {
                         var next = noise
                         next.voiceFocus = $0
                         headset.perform(.noise(next))
-                    }))
+                    })) }
                 }
             }
         }
@@ -119,6 +119,7 @@ struct NoisePicker: View {
 /// The five bands as one response trace. Drag anywhere in a band's column, or use the arrow keys.
 struct EqualizerTrace: View {
     let equalizer: Equalizer
+    var limit = 10
     let setBand: (Int, Int) -> Void
 
     @FocusState private var focused: Int?
@@ -131,7 +132,7 @@ struct EqualizerTrace: View {
                 let points = equalizer.bands.indices.map { point($0, in: size) }
                 ZStack {
                     Path { path in
-                        for level in [-10, -5, 5, 10] {
+                        for level in [-limit, -limit / 2, limit / 2, limit] {
                             path.move(to: CGPoint(x: 0, y: y(level, size)))
                             path.addLine(to: CGPoint(x: size.width, y: y(level, size)))
                         }
@@ -150,15 +151,15 @@ struct EqualizerTrace: View {
                 .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                     let count = equalizer.bands.count
                     let band = min(count - 1, max(0, Int(drag.startLocation.x / size.width * CGFloat(count))))
-                    let level = (0.5 - (drag.location.y - inset) / (size.height - inset * 2)) * 20
-                    setBand(band, min(10, max(-10, Int(level.rounded()))))
+                    let level = (0.5 - (drag.location.y - inset) / (size.height - inset * 2)) * CGFloat(limit * 2)
+                    setBand(band, min(limit, max(-limit, Int(level.rounded()))))
                 })
             }
             HStack(spacing: 0) {
-                ForEach(Equalizer.frequencies.indices, id: \.self) { band in
+                ForEach(equalizer.bands.indices, id: \.self) { band in
                     VStack(spacing: 1) {
                         Text(signed(equalizer.bands[band])).monospacedDigit().fontWeight(.medium)
-                        Text(Equalizer.frequencies[band]).font(.caption).foregroundStyle(.secondary)
+                        Text(Equalizer.label(band: band, of: equalizer.bands.count)).font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -182,15 +183,15 @@ struct EqualizerTrace: View {
                 if direction == .down { nudge(band, -1) }
             }
             .accessibilityElement()
-            .accessibilityLabel(Equalizer.frequencies[band])
+            .accessibilityLabel(Equalizer.label(band: band, of: equalizer.bands.count))
             .accessibilityValue(signed(equalizer.bands[band]))
             .accessibilityAdjustableAction { nudge(band, $0 == .increment ? 1 : -1) }
     }
 
-    private func nudge(_ band: Int, _ by: Int) { setBand(band, min(10, max(-10, equalizer.bands[band] + by))) }
+    private func nudge(_ band: Int, _ by: Int) { setBand(band, min(limit, max(-limit, equalizer.bands[band] + by))) }
 
     private func y(_ level: Int, _ size: CGSize) -> CGFloat {
-        inset + (size.height - inset * 2) * (1 - CGFloat(level + 10) / 20)
+        inset + (size.height - inset * 2) * (1 - CGFloat(level + limit) / CGFloat(limit * 2))
     }
 
     private func point(_ band: Int, in size: CGSize) -> CGPoint {

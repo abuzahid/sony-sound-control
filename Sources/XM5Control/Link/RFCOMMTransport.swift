@@ -2,10 +2,15 @@
 import Foundation
 import IOBluetooth
 
-/// Sony's V2 control service, published by the WH-1000XM5.
-enum SonyService {
-    static let bytes: [UInt8] = [0x95, 0x6C, 0x7B, 0x26, 0xD4, 0x9A, 0x4B, 0xA8, 0xB0, 0x3F, 0xB1, 0x7D, 0x39, 0x3C, 0xB6, 0xE2]
-    static var uuid: IOBluetoothSDPUUID { IOBluetoothSDPUUID(bytes: bytes, length: bytes.count) }
+/// The Bluetooth service each protocol generation publishes.
+extension SonyFamily {
+    private var serviceBytes: [UInt8] {
+        switch self {
+        case .v1: [0x96, 0xCC, 0x20, 0x3E, 0x50, 0x68, 0x46, 0xAD, 0xB3, 0x2D, 0xE3, 0x16, 0xF5, 0xE0, 0x69, 0xBA]
+        case .v2: [0x95, 0x6C, 0x7B, 0x26, 0xD4, 0x9A, 0x4B, 0xA8, 0xB0, 0x3F, 0xB1, 0x7D, 0x39, 0x3C, 0xB6, 0xE2]
+        }
+    }
+    var serviceUUID: IOBluetoothSDPUUID { IOBluetoothSDPUUID(bytes: serviceBytes, length: serviceBytes.count) }
 }
 
 /// What the link needs from a connection; tests substitute a scripted headset.
@@ -56,6 +61,7 @@ protocol RFCOMMTransportDelegate: AnyObject {
 final class RFCOMMTransport: NSObject, ByteTransport {
     let device: IOBluetoothDevice
     let channelID: BluetoothRFCOMMChannelID
+    let family: SonyFamily
     weak var delegate: RFCOMMTransportDelegate?
 
     private var channel: IOBluetoothRFCOMMChannel?
@@ -67,7 +73,8 @@ final class RFCOMMTransport: NSObject, ByteTransport {
     static let openTimeout: TimeInterval = 12
     static let sdpTimeout: TimeInterval = 12
 
-    private init(device: IOBluetoothDevice, channelID: BluetoothRFCOMMChannelID) {
+    private init(device: IOBluetoothDevice, channelID: BluetoothRFCOMMChannelID, family: SonyFamily) {
+        self.family = family
         self.device = device
         self.channelID = channelID
     }
@@ -84,16 +91,19 @@ final class RFCOMMTransport: NSObject, ByteTransport {
             try await SDPQuery.run(on: device, timeout: sdpTimeout)
             resolved = resolveService(on: device)
         }
-        guard let channelID = resolved else { throw TransportError.serviceNotFound }
-        let transport = RFCOMMTransport(device: device, channelID: channelID)
+        guard let (family, channelID) = resolved else { throw TransportError.serviceNotFound }
+        let transport = RFCOMMTransport(device: device, channelID: channelID, family: family)
         try await transport.openChannel()
         return transport
     }
 
-    static func resolveService(on device: IOBluetoothDevice) -> BluetoothRFCOMMChannelID? {
-        guard let record = device.getServiceRecord(for: SonyService.uuid) else { return nil }
-        var channel: BluetoothRFCOMMChannelID = 0
-        return record.getRFCOMMChannelID(&channel) == kIOReturnSuccess ? channel : nil
+    static func resolveService(on device: IOBluetoothDevice) -> (SonyFamily, BluetoothRFCOMMChannelID)? {
+        for family in [SonyFamily.v2, .v1] {
+            var channel: BluetoothRFCOMMChannelID = 0
+            if let record = device.getServiceRecord(for: family.serviceUUID),
+               record.getRFCOMMChannelID(&channel) == kIOReturnSuccess { return (family, channel) }
+        }
+        return nil
     }
 
     static func publishesSonyService(_ device: IOBluetoothDevice) -> Bool {
@@ -256,7 +266,7 @@ private final class SDPQuery: NSObject {
         defer { inFlight.removeAll { $0 === query } }
         let shot = query.shot
         try await withTaskCancellationHandler {
-            let status = device.performSDPQuery(query, uuids: [SonyService.uuid])
+            let status = device.performSDPQuery(query, uuids: [SonyFamily.v2.serviceUUID, SonyFamily.v1.serviceUUID])
             if status != kIOReturnSuccess {
                 shot.resolve(.failure(TransportError.sdpFailed(status)))
             } else {

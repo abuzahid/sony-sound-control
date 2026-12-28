@@ -13,3 +13,7 @@ import Testing
 @Test func unreadableFirmwareIsUnknown() {
     for version in [nil, "", "beta", "2..1", "2.5.1.7"] { #expect(FirmwareCheck(version) == .unknown) }
 }
+
+@Test func otherModelsAreNotComparedWithXM5Firmware() {
+    #expect(FirmwareCheck("4.5.2", model: "WH-1000XM3") == .otherModel)
+}

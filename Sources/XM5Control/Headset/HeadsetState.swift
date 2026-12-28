@@ -18,16 +18,23 @@ struct NoiseControl: Equatable, Sendable {
 }
 
 struct Equalizer: Equatable, Sendable {
-    static let frequencies = ["400 Hz", "1 kHz", "2.5 kHz", "6.3 kHz", "16 kHz"]
-    static let range = -10...10
     static let manualPreset: UInt8 = 0xA0
 
     var preset: UInt8
-    var clearBass: Int
+    /// Nil on ten-band models, which have no separate bass control.
+    var clearBass: Int?
     var bands: [Int]
 
     /// Manual and Custom slots store their own curve; the others are fixed by Sony.
-    static func isEditable(_ preset: UInt8) -> Bool { (0xA0...0xA2).contains(preset) }
+    static func isEditable(_ preset: UInt8) -> Bool { (0xA0...0xAF).contains(preset) }
+
+    static func label(band: Int, of count: Int) -> String {
+        switch count {
+        case 5: ["400 Hz", "1 kHz", "2.5 kHz", "6.3 kHz", "16 kHz"][band]
+        case 10: ["31 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"][band]
+        default: "Band \(band + 1)"
+        }
+    }
 
     static func name(of preset: UInt8) -> String {
         switch preset {
@@ -40,9 +47,12 @@ struct Equalizer: Equatable, Sendable {
         case 0x15: "Treble Boost"
         case 0x16: "Bass Boost"
         case 0x17: "Speech"
+        case 0x30: "Heavy"
+        case 0x31: "Clear"
+        case 0x32: "Hard"
+        case 0x33: "Soft"
         case 0xA0: "Manual"
-        case 0xA1: "Custom 1"
-        case 0xA2: "Custom 2"
+        case 0xA1...0xAF: "Custom \(preset - 0xA0)"
         default: String(format: "Preset %02X", preset)
         }
     }
@@ -60,42 +70,87 @@ enum ChatTimeout: UInt8, CaseIterable, Sendable {
     var title: String { ["Short", "Standard", "Long", "Never"][Int(rawValue)] }
 }
 
-enum AutoPowerOff: UInt8, CaseIterable, Sendable {
-    case whenTakenOff = 0x10, never = 0x11
-    var title: String { self == .whenTakenOff ? "When taken off" : "Never" }
+/// The headset's own power-off setting. Which values exist depends on the model.
+struct AutoPowerOff: RawRepresentable, Hashable, Sendable {
+    let rawValue: UInt8
+    static let whenTakenOff = AutoPowerOff(rawValue: 0x10)
+    static let never = AutoPowerOff(rawValue: 0x11)
+
+    var title: String {
+        switch rawValue {
+        case 0x00: "After 5 minutes"
+        case 0x01: "After 30 minutes"
+        case 0x02: "After 1 hour"
+        case 0x03: "After 3 hours"
+        case 0x04: "After 15 minutes"
+        case 0x10: "When taken off"
+        case 0x11: "Never"
+        default: String(format: "Setting %02X", rawValue)
+        }
+    }
+}
+
+/// A phone or computer connected to the headset.
+struct LinkedDevice: Equatable, Sendable, Identifiable {
+    var address: String
+    var name: String
+    /// 1 or 2 while connected.
+    var slot: UInt8
+    var id: String { address }
 }
 
 /// Everything the headset has reported. `apply` is the only place replies are decoded.
-/// Sony's V2 protocol mostly encodes on as 0x00 and off as 0x01; the exceptions are noted inline.
 struct HeadsetState: Equatable, Sendable {
+    var family = SonyFamily.v2
     var model: String?
     var firmware: String?
     var functions: Set<UInt8> = []
+    /// Functions from the newer protocol's second message table.
+    var moreFunctions: Set<UInt8> = []
     var battery: Int?
     var isCharging = false
     var codec: UInt8?
+    var volume: Int?
     var noise: NoiseControl?
+    var ambientRange = 0...20
+    var hasVoiceFocus = true
     var presets: [UInt8] = []
     var equalizer: Equalizer?
     var equalizerAvailable = true
+    /// Bands run from minus this to plus this; the headset sends them with this added.
+    var bandLimit = 10
     var dsee: Bool?
+    var dseeName = "DSEE"
     var priority: ConnectionPriority?
     var speakToChat: Bool?
     var chatSensitivity: ChatSensitivity?
     var chatTimeout: ChatTimeout?
+    var chatVoiceFocus: UInt8 = 0
     var pauseWhenRemoved: Bool?
     var autoPowerOff: AutoPowerOff?
+    var autoPowerOffOptions: [AutoPowerOff] = []
     /// Playback and calls from any connected device, including a phone.
     var isPlaying: Bool?
     var isOnCall = false
+    var devices: [LinkedDevice] = []
+    var sourceSlot: UInt8 = 0
     var settingSlots: [String: UInt8] = [:]
     var settingValues: [UInt8: Bool] = [:]
+    /// Bytes the headset expects back unchanged when its noise setting is written.
+    var noiseTypes: [UInt8] = [0x02, 0x01]
+    var adaptiveAmbient: [UInt8] = [0x00, 0x00]
 
     /// Until the headset has reported playback, assume it is in use rather than risk cutting it off.
     var isInUse: Bool { isPlaying != false || isOnCall }
 
+    /// The connected device whose sound is playing.
+    var source: LinkedDevice? { devices.first { $0.slot == sourceSlot } }
+    var canSwitchSource: Bool { family == .v2 && moreFunctions.contains(0x31) && devices.count > 1 }
+
     static let multipointKey = "MULTIPOINT_SETTING"
     var multipoint: Bool? { settingSlots[Self.multipointKey].flatMap { settingValues[$0] } }
+
+    var noiseModes: [NoiseMode] { noiseSelector == 0x22 ? [.ambient, .off] : NoiseMode.allCases }
 
     var codecName: String? {
         switch codec {
@@ -109,94 +164,76 @@ struct HeadsetState: Equatable, Sendable {
         }
     }
 
+    /// Ignores a malformed reply as a whole, so half of it never reaches the interface.
     mutating func apply(_ frame: MDRFrame) throws {
-        guard frame.type == .dataMdr, let command = frame.payload.first else { return }
-        var r = ByteReader(frame.payload, offset: 1)
-        switch command {
-        case 0x05:
-            switch try r.u8() {
-            case 0x01: model = try r.string()
-            case 0x02: firmware = try r.string()
-            default: break
-            }
-        case 0x07:
-            _ = try r.u8()
-            var found: Set<UInt8> = []
-            for _ in 0..<Int(try r.u8()) {
-                found.insert(try r.u8())
-                _ = try r.u8()
-            }
-            functions = found
-        case 0x13, 0x15:
-            if try r.u8() == 0x02 { codec = try r.u8() }
-        case 0x23, 0x25:
-            guard [0x00, 0x08].contains(try r.u8()) else { return }
-            let level = Int(try r.u8())
-            guard level <= 100 else { return }
-            battery = level
-            isCharging = try r.u8() == 0x01
-        case 0x27, 0x29:
-            if try r.u8() == 0x05 { autoPowerOff = AutoPowerOff(rawValue: try r.u8()) }
-        case 0x51:
-            _ = try r.u8()
-            guard try r.u8() == 6 else { return } // Clear Bass + 5 bands, the XM5 layout
-            _ = try r.u8()
-            var ids: [UInt8] = []
-            for _ in 0..<Int(try r.u8()) {
-                ids.append(try r.u8())
-                _ = try r.string()
-            }
-            presets = ids
-        case 0x53, 0x55:
-            _ = try r.u8()
-            equalizerAvailable = try r.u8() == 0x00
-        case 0x57, 0x59:
-            _ = try r.u8()
-            let preset = try r.u8()
-            guard try r.u8() == 6 else { return }
-            let raw = try r.take(6).map { Int($0) - 10 }
-            equalizer = Equalizer(preset: preset, clearBass: raw[0], bands: Array(raw[1...]))
-        case 0x67, 0x69:
-            guard try r.u8() == 0x17 else { return }
-            _ = try r.u8()
-            let active = try r.u8() == 0x01
-            let ambient = try r.u8() == 0x01
-            let voice = try r.u8() == 0x01
-            noise = NoiseControl(mode: active ? (ambient ? .ambient : .noiseCancelling) : .off,
-                                 ambientLevel: Int(try r.u8()), voiceFocus: voice)
-        case 0xA3, 0xA5:
-            guard try r.u8() == 0x01 else { return }
-            _ = try r.u8()
-            let playing = try r.u8() == 0x01
-            isOnCall = try r.u8() == 0x01
-            isPlaying = playing
-        case 0xD1:
-            let slot = try r.u8()
-            guard try r.u8() == 0x00 else { return } // booleans only
-            _ = try r.u8()
-            settingSlots[try r.string()] = slot
-        case 0xD7, 0xD9:
-            let slot = try r.u8()
-            guard try r.u8() == 0x00 else { return }
-            settingValues[slot] = try r.u8() == 0x00
-        case 0xE7, 0xE9:
-            switch try r.u8() {
-            case 0x00: priority = ConnectionPriority(rawValue: try r.u8())
-            case 0x01: dsee = try r.u8() == 0x01 // on = 1 here
-            default: break
-            }
-        case 0xF7, 0xF9:
-            switch try r.u8() {
-            case 0x01: pauseWhenRemoved = try r.u8() == 0x00
-            case 0x0C: speakToChat = try r.u8() == 0x00
-            default: break
-            }
-        case 0xFB, 0xFD:
-            guard try r.u8() == 0x0C else { return }
-            chatSensitivity = ChatSensitivity(rawValue: try r.u8())
-            chatTimeout = ChatTimeout(rawValue: try r.u8())
-        default:
-            break
+        guard let command = frame.payload.first else { return }
+        var next = self
+        var reader = ByteReader(frame.payload, offset: 1)
+        if frame.type == .dataMdrNo2, family == .v2 {
+            try next.decodeV2More(command, &reader)
+            self = next
+            return
+        }
+        guard frame.type == .dataMdr else { return }
+        switch family {
+        case .v1: try next.decodeV1(command, &reader)
+        case .v2: try next.decodeV2(command, &reader)
+        }
+        self = next
+    }
+
+    // MARK: Replies both families share
+
+    mutating func decodeDeviceInfo(_ r: inout ByteReader) throws {
+        switch try r.u8() {
+        case 0x01: model = try r.string()
+        case 0x02: firmware = try r.string()
+        default: break
+        }
+    }
+
+    /// Earbuds report each side. A bud that is off or in its case reports 0, so show the lower of the rest.
+    mutating func decodeBattery(pair: Bool, _ r: inout ByteReader) throws {
+        var levels = [Int(try r.u8())], charging = try r.u8() == 0x01
+        if pair {
+            levels.append(Int(try r.u8()))
+            charging = try r.u8() == 0x01 && charging
+        }
+        guard levels.allSatisfy({ $0 <= 100 }) else { return }
+        battery = levels.filter { $0 > 0 }.min() ?? 0
+        isCharging = charging
+    }
+
+    mutating func decodeEqualizerCapability(_ r: inout ByteReader) throws {
+        let type = try r.u8()
+        _ = try r.u8()
+        let steps = Int(try r.u8())
+        if family == .v2, type == 0x03 { _ = try r.u8() }
+        var ids: [UInt8] = []
+        for _ in 0..<Int(try r.u8()) {
+            ids.append(try r.u8())
+            _ = try r.string()
+        }
+        bandLimit = max(1, (steps - 1) / 2)
+        presets = ids
+    }
+
+    mutating func decodeEqualizer(_ r: inout ByteReader) throws {
+        _ = try r.u8()
+        let preset = try r.u8()
+        let raw = try r.take(Int(try r.u8())).map { Int($0) - bandLimit }
+        guard !raw.isEmpty else { equalizer?.preset = preset; return }
+        // Six values are Clear Bass and five bands.
+        equalizer = raw.count == 6 ? Equalizer(preset: preset, clearBass: raw[0], bands: Array(raw[1...]))
+            : Equalizer(preset: preset, clearBass: nil, bands: raw)
+    }
+
+    static func dseeName(_ type: UInt8) -> String {
+        switch type {
+        case 0x00: "DSEE HX"
+        case 0x02: "DSEE Extreme"
+        case 0x03: "DSEE Ultimate"
+        default: "DSEE"
         }
     }
 }

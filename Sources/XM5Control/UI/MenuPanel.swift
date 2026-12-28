@@ -8,11 +8,18 @@ struct MenuPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             if headset.isConnected {
                 HStack {
-                    Text("WH-1000XM5").font(.headline)
+                    Text(state.model ?? "Headphones").font(.headline)
                     Spacer()
                     if let battery = state.battery { Text(state.isCharging ? "\(battery)%, charging" : "\(battery)%").foregroundStyle(.secondary) }
                 }
                 NoisePicker(headset: headset, compact: true)
+                if state.canSwitchSource {
+                    HStack {
+                        Text("Sound from")
+                        Spacer()
+                        SourcePicker(model: model).labelsHidden().frame(maxWidth: 180)
+                    }
+                }
                 if state.equalizer != nil {
                     HStack {
                         Text("Equalizer")
@@ -20,7 +27,7 @@ struct MenuPanel: View {
                         EqualizerMenu(model: model).fixedSize()
                     }
                 }
-                if let on = state.dsee { ToggleRow(title: "DSEE Extreme", isOn: on) { headset.perform(.dsee($0)) } }
+                if let on = state.dsee { ToggleRow(title: state.dseeName, isOn: on) { headset.perform(.dsee($0)) } }
                 ToggleRow(title: "Mic Guard", isOn: model.mic.isOn) { model.mic.setOn($0) }
                 if model.mic.headsetMicInUse {
                     Label("An app is using the headphone mic, so sound quality is reduced.", systemImage: "exclamationmark.triangle.fill")

@@ -1,8 +1,10 @@
 # XM5 Control
 
-A Mac menu bar app for Sony WH-1000XM5 headphones. It talks to the headphones directly over Bluetooth, so you can change their settings without Sony's phone app. It needs no account and makes no network connections.
+A Mac menu bar app for Sony 1000X headphones and earbuds, built and tested on the WH-1000XM5. It talks to the headphones directly over Bluetooth, so you can change their settings without Sony's phone app. It needs no account and makes no network connections.
 
 <img src="docs/sound.png" width="560" alt="The Sound page, with noise control, the equalizer and quality settings">
+
+<img src="docs/devices.png" width="560" alt="The Devices page, with switching between two devices">
 
 <img src="docs/headset.png" width="560" alt="The Headset page, with the power-off timer"> <img src="docs/menu.png" width="220" alt="The menu bar panel">
 
@@ -12,10 +14,11 @@ A Mac menu bar app for Sony WH-1000XM5 headphones. It talks to the headphones di
 
 **Sound**
 - Noise cancelling, Ambient Sound with 20 levels and voice focus, or off
-- Five-band equalizer with Clear Bass, Sony's presets, and your own saved curves
-- DSEE Extreme, and connection priority (sound quality or stability)
+- Headphone volume
+- Equalizer with the bands your model has, Clear Bass where available, Sony's presets, and your own saved curves
+- DSEE, and connection priority (sound quality or stability)
 - Mic Guard, which keeps the Mac's own microphone as input so apps can't push the headphones into low-quality call mode
-- **Use best sound**, which turns on noise cancelling, DSEE Extreme and Mic Guard in one click, with undo
+- **Use best sound**, which turns on noise cancelling, DSEE and Mic Guard in one click, with undo
 
 **Headset**
 - Speak-to-Chat, with sensitivity and resume time
@@ -24,17 +27,23 @@ A Mac menu bar app for Sony WH-1000XM5 headphones. It talks to the headphones di
 
 **Devices**
 - Connect to two devices at once, with steps for pairing an iPhone
+- Switch to whichever device plays last, or choose the device yourself
 
-The menu bar shows the battery level and gives quick access to the main controls.
+You only see the controls your model reports. The menu bar shows the battery level and gives quick access to the main controls.
 
 ## Supported models
 
-| Model | Supported |
+| Model | Status |
 | --- | --- |
-| Sony WH-1000XM5 | Yes, tested with firmware 2.5.1 |
-| Any other model, including WH-1000XM4, WH-1000XM6 and WF-1000XM5 earbuds | No |
+| WH-1000XM5 | Tested on real headphones, firmware 2.5.1 |
+| WH-1000XM3 | Not tested on real headphones. Decoding checked against replies recorded from a real pair |
+| WF-1000XM5 | Not tested on real earbuds. Decoding checked against replies recorded from a real pair |
+| MDR-1000X, WH-1000XM2, WH-1000XM4, WH-1000XM6, WF-1000XM3, WF-1000XM4 | Not tested. Built from public protocol references |
+| Models without "1000X" in the name | No |
 
-The app looks for a paired device with "WH-1000XM5" in its Bluetooth name and ignores everything else. If you have renamed your headphones, keep "WH-1000XM5" somewhere in the name. Other Sony models may use similar messages, but their features differ and none have been tested.
+If you try an untested model, please open an issue and say what worked. Before changing anything else, note your current settings.
+
+The app looks for a paired device with "1000X" in its Bluetooth name. If you have renamed your headphones, keep "1000X" somewhere in the name.
 
 ## Requirements
 
@@ -57,9 +66,24 @@ Choose **Allow** when macOS asks about Bluetooth. If you missed the question, tu
 
 To update, run `git pull` and then `scripts/build.sh --install` again. Quit and reopen the app afterwards.
 
+## Using two devices
+
+Sony's headphones normally stay with the first device until it stops. With **Switch to whichever plays last** turned on (Devices page), the app changes that:
+
+| What happens | What the app does | Tested on the WH-1000XM5 |
+| --- | --- | --- |
+| The Mac starts playing while the headphones are on the phone | Pauses the phone if it is playing, then moves the sound to the Mac | The move took about 0.2 seconds. Pausing a phone that is playing is not tested yet |
+| The headphones move to the phone while the Mac plays | Pauses the Mac | Not tested yet |
+| The phone starts but the headphones stay on the Mac | Nothing, because the app is not told. Choose the phone under **Sound from** | |
+
+- It works only while the app is open and connected, on models that report source switching.
+- It does nothing during a call. Alert sounds do not cause a switch.
+- An app that keeps its audio running while silent does not count as starting again.
+- Pausing the Mac uses a private macOS function, because there is no public one. If Apple removes it, the Mac will not pause.
+
 ## The power-off timer
 
-The headphones only offer two power-off settings of their own: "When taken off" and "Never". They refuse any other time. To set your own, open **Headset > Power**, choose **After silence**, and pick 5 minutes to 8 hours.
+The WH-1000XM5 only offers two power-off settings of its own: "When taken off" and "Never". It refuses any other time. To set your own, open **Headset > Power**, choose **After silence**, and pick 5 minutes to 8 hours.
 
 The app then sets the headphones to "Never" and turns them off itself once nothing has played for that long. Sound from the Mac, playback or a call reported by the headphones (including from a phone), and use of the headphone microphone all restart the count.
 
@@ -67,11 +91,13 @@ The app then sets the headphones to "Never" and turns them off itself once nothi
 - It can't tell whether you are wearing the headphones, so it also turns them off if you wear them in silence.
 - Before you remove the app, set **Turn off automatically** back to **When taken off**.
 
+Models that cannot be turned off remotely do not show **After silence**. They list their own times instead.
+
 Once the headphones are off, only their power button can turn them on again.
 
 ## Firmware
 
-Each time it connects, the app compares the headphones' firmware with 2.5.1, the version it was tested with. The result is under **Headset > This app**.
+On the WH-1000XM5, the app compares the firmware with 2.5.1, the version it was tested with, each time it connects. On other models it says that the model is untested. The result is under **Headset > This app**.
 
 | Firmware | What the app does |
 | --- | --- |
@@ -88,14 +114,15 @@ The app does not install firmware itself. Sony provides updates through its Soun
 | The app does not connect | Check that the headphones are connected in macOS Bluetooth settings and that the app is allowed to use Bluetooth. Close other apps that control the headphones. |
 | Music sounds thin or muffled | An app is probably using the headphone microphone. Turn on Mic Guard. |
 | People can't hear you through the headphones | Mic Guard is on. Turn it off for the call. |
+| The sound is too quiet | Raise **Volume** on the Sound page, and the volume on the device that is playing. Try the **Flat** equalizer preset. On an iPhone, check **Settings > Sounds & Haptics > Headphone Safety**. |
 | A phone won't connect | Turn on **Connect to two devices** on the Devices page and follow the steps there. |
 
 ## Known limits
 
-- The headphones acknowledge but refuse changes to the touch panel setting, so the app has no switch for it.
+- The WH-1000XM5 acknowledges but refuses changes to the touch panel setting, so the app has no switch for it.
 - macOS does not support LDAC. AAC is the best codec available.
 - The app cannot install firmware. See [Firmware](#firmware).
-- Not yet tested on real headphones: changing connection priority, and the timer's power-off command.
+- Not yet tested on real headphones: changing connection priority, pausing a phone that is playing, and the timer's power-off command.
 
 ## Development
 
@@ -111,6 +138,7 @@ APP="build/XM5 Control.app/Contents/MacOS/XM5Control"
 "$APP" --check report.txt               # changes, confirms and restores settings on the real headphones
 "$APP" --check report.txt --reconnects  # does the same for the two-device setting; they disconnect briefly
 "$APP" --check report.txt --power-off   # turns them off, if there is silence within 45 seconds
+"$APP" --check report.txt --handoff     # moves the sound to the other device and back
 "$APP" --snapshot folder                # renders the interface to PNG files
 ```
 
@@ -118,13 +146,13 @@ APP="build/XM5 Control.app/Contents/MacOS/XM5Control"
 | --- | --- |
 | `Sources/XM5Control/Link` | Bluetooth channel and Sony's message framing |
 | `Sources/XM5Control/Headset` | Decoding replies, and writing and confirming each setting |
-| `Sources/XM5Control/Mac` | Mic Guard, the power-off timer and Mac audio state |
+| `Sources/XM5Control/Mac` | Mic Guard, the power-off timer, two-device switching and Mac audio state |
 | `Sources/XM5Control/UI` | Main window, menu bar panel and snapshots |
 | `Sources/XM5Control/App` | App startup, shared state and the hardware check |
-| `Tests` | Unit tests, using replies captured from real headphones |
+| `Tests` | Unit tests, mostly using replies captured from real headphones |
 
 ## Credits and license
 
-Licensed under the [Apache License 2.0](LICENSE). Parts of the Bluetooth link are adapted from [Open Sound Connect](https://github.com/clever-mechanisms/open-sound-connect) (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Licensed under the [Apache License 2.0](LICENSE). Parts of the Bluetooth link are adapted from [Open Sound Connect](https://github.com/clever-mechanisms/open-sound-connect) (MIT). Support for other models draws on it and on [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) (MIT), whose recorded replies are used in the tests. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 This is an independent project. It is not affiliated with or endorsed by Sony.

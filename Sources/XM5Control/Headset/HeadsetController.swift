@@ -30,6 +30,10 @@ final class HeadsetController {
 
     var isConnected: Bool { phase == .connected }
 
+    /// This Mac, as the headset lists it.
+    @ObservationIgnored private(set) lazy var macAddress: String? =
+        IOBluetoothHostController.default()?.addressAsString()?.uppercased().replacingOccurrences(of: "-", with: ":")
+
     // MARK: Connection
 
     func start() {
@@ -62,11 +66,11 @@ final class HeadsetController {
         default: return
         }
         if link != nil {
-            if refresh, isConnected { try? await query([0x22, 0x00]); try? await query([0x12, 0x02]); try? await query(Self.playbackRead) }
+            if refresh, isConnected { for payload in state.refreshReads { _ = try? await query(payload) } }
             return
         }
         let devices = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
-        guard let device = devices.first(where: { $0.isConnected() && ($0.name ?? "").contains("WH-1000XM5") }) else {
+        guard let device = devices.first(where: { $0.isConnected() && SonyFamily.isSupported(name: $0.name) }) else {
             if Date() > restartExpectedUntil { phase = .waiting }
             return
         }
@@ -81,15 +85,17 @@ final class HeadsetController {
             let link = MDRLink(transport: transport)
             self.link = link
             state = HeadsetState()
+            state.family = transport.family
             link.onFrame = { [weak self] in self?.receive($0) }
             link.onClose = { [weak self] error in self?.linkClosed(error) }
-            try await query([0x00, 0x00])
+            let hello = try await query([0x00, 0x00])
             try await query([0x06, 0x00])
-            guard state.functions.contains(0x6B) else { throw UnsupportedHeadset() }
-            try await link.send([0x94, 0x00, 0x00]) // route the headset's confirmation prompts to this app
-            for payload in Self.startupReads {
+            guard !state.functions.isEmpty else { throw UnsupportedHeadset() }
+            if let request = state.promptRequest { try await link.send(request) }
+            for payload in state.startupReads {
                 do { try await query(payload) } catch MDRLink.LinkError.replyTimeout { continue }
             }
+            if state.family == .v2, hello.byte(7) == 0x00 { try await readDevices(link) }
             shown = state
             failures = 0
             restartExpectedUntil = .distantPast
@@ -104,20 +110,41 @@ final class HeadsetController {
     }
 
     struct UnsupportedHeadset: LocalizedError {
-        var errorDescription: String? { "This headset did not report the WH-1000XM5 noise controls." }
+        var errorDescription: String? { "These headphones did not list any settings." }
     }
 
-    private static let startupReads: [[UInt8]] = [
-        [0x04, 0x01], [0x04, 0x02], [0x22, 0x00], [0x12, 0x02], [0x50, 0x00, 0x01], [0x52, 0x00], [0x56, 0x00],
-        [0x66, 0x17], [0xE6, 0x00], [0xE6, 0x01], [0xF6, 0x01], [0xF6, 0x0C], [0xFA, 0x0C], [0x26, 0x05],
-        [0xD0, 0xD2, 0x01], [0xD6, 0xD2], playbackRead,
-    ]
-    private static let playbackRead: [UInt8] = [0xA2, 0x01]
-
-    /// Sends a "get"; its reply is always command + 1 with the same selector. `receive` updates the state.
-    private func query(_ payload: [UInt8], timeout: TimeInterval = 2.5) async throws {
+    /// Sends a "get" and waits for its reply. `receive` updates the state.
+    @discardableResult
+    private func query(_ payload: [UInt8], timeout: TimeInterval = 2.5) async throws -> [UInt8] {
         guard let link else { throw MDRLink.LinkError.closed }
-        _ = try await link.request(payload, expect: .init(.dataMdr, payload[0] + 1, payload[1]), timeout: timeout)
+        return try await link.request(payload, expect: state.reply(to: payload), timeout: timeout)
+    }
+
+    private func readDevices(_ link: MDRLink) async throws {
+        do {
+            _ = try await link.request([0x06, 0x00], table: .dataMdrNo2, expect: .init(.dataMdrNo2, 0x07))
+            guard !state.moreFunctions.isDisjoint(with: [0x30, 0x32, 0x33]) else { return }
+            let type: UInt8 = state.moreFunctions.isDisjoint(with: [0x32, 0x33]) ? 0x00 : 0x02
+            _ = try await link.request([0x36, type], table: .dataMdrNo2, expect: .init(.dataMdrNo2, 0x37, type))
+        } catch MDRLink.LinkError.replyTimeout { return }
+    }
+
+    /// Moves the sound to `device`. The one playing now is paused first, so the two never overlap.
+    func switchSource(to device: LinkedDevice) async {
+        guard isConnected, let link, state.canSwitchSource, state.source != device else { return }
+        do {
+            if state.isPlaying == true { try await link.send([0xA4, 0x01, 0x00, 0x01]) }
+            let reply = try await link.request([0x3C, 0x01] + Array(device.address.utf8), table: .dataMdrNo2, expect: .init(.dataMdrNo2, 0x3D, 0x01))
+            switch reply.byte(2) {
+            case 0x00: state.sourceSlot = device.slot
+            case 0x02: show("The headphones can't switch during a call.")
+            case 0x03: show("\(device.name) has no sound connection to the headphones.")
+            default: show("The headphones did not switch to \(device.name).")
+            }
+            if inFlight == nil && pending.isEmpty { shown = state }
+        } catch {
+            if isConnected { show("The headphones did not switch to \(device.name). \(error.localizedDescription)") }
+        }
     }
 
     private func linkClosed(_ error: Error) {
@@ -133,8 +160,8 @@ final class HeadsetController {
     }
 
     private func receive(_ frame: MDRFrame) {
-        if frame.type == .dataMdr, frame.payload.count >= 4, frame.payload[0] == 0x99, frame.payload[1] == 0x00 {
-            answerPrompt(type: frame.payload[2], needsAnswer: frame.payload[3] == 0x01)
+        if frame.type == .dataMdr, frame.payload.count >= 4, frame.payload[0] == 0x99 {
+            answerPrompt(group: frame.payload[1], type: frame.payload[2], needsAnswer: frame.payload[3] == 0x01)
         }
         try? state.apply(frame)
         if inFlight == nil && pending.isEmpty { shown = state }
@@ -142,9 +169,9 @@ final class HeadsetController {
 
     /// The headset asks before it restarts its link. The person already agreed in the app, so accept,
     /// but only for a change that is in progress.
-    private func answerPrompt(type: UInt8, needsAnswer: Bool) {
+    private func answerPrompt(group: UInt8, type: UInt8, needsAnswer: Bool) {
         guard needsAnswer, inFlight?.reconnects == true, let link else { return }
-        Task { try? await link.send([0x98, 0x00, type, 0x01]) }
+        Task { try? await link.send([0x98, group, type, 0x01]) }
     }
 
     // MARK: Changes
@@ -169,12 +196,19 @@ final class HeadsetController {
         if change.reconnects { restartExpectedUntil = Date().addingTimeInterval(45) }
         do {
             guard let link else { throw MDRLink.LinkError.closed }
-            try await link.send(change.write)
+            let writes = change.writes(state)
+            guard !writes.isEmpty, let read = change.read(state) else {
+                show("These headphones have no setting for \(change.title).")
+                inFlight = nil
+                if pending.isEmpty { shown = state }
+                return
+            }
+            for payload in writes { try await link.send(payload) }
             // Reading back is what makes the app honest: it shows what the headset did, not what we asked for.
             var confirmed = false
             for attempt in 0..<4 where !confirmed {
                 if attempt > 0 { try await Task.sleep(for: .milliseconds(150)) }
-                try await query(change.read, timeout: change.reconnects ? 20 : 2.5)
+                try await query(read, timeout: change.reconnects ? 20 : 2.5)
                 confirmed = change.isConfirmed(by: state)
             }
             if !confirmed, !pending.contains(where: { $0.key == change.key }) {
@@ -189,11 +223,11 @@ final class HeadsetController {
 
     /// Asks for playback once more right before acting, so music or a call that just started is never cut off.
     func turnOffIfSilent() async {
-        guard isConnected, let link else { return }
+        guard isConnected, let link, let playback = state.playbackRead, let off = state.powerOffCommand else { return }
         do {
-            try await query(Self.playbackRead)
+            try await query(playback)
             guard !state.isInUse, !AudioHardware.headsetInUse() else { return }
-            try await link.send([0x24, 0x03, 0x01])
+            try await link.send(off)
         } catch {
             // The link can close before the acknowledgement arrives; that is the headset turning off.
             if isConnected { show("The headphones could not be turned off. \(error.localizedDescription)") }

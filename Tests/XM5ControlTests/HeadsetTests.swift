@@ -45,14 +45,18 @@ func capturedState() throws -> HeadsetState {
     #expect(s == before)
 }
 
-@Test func encodesChanges() {
-    #expect(HeadsetChange.noise(.init(mode: .noiseCancelling, ambientLevel: 20, voiceFocus: false)).write == bytes("68 17 01 01 00 00 14"))
-    #expect(HeadsetChange.noise(.init(mode: .off, ambientLevel: 99, voiceFocus: true)).write == bytes("68 17 01 00 00 01 14"))
-    #expect(HeadsetChange.equalizer(.init(preset: 0xA0, clearBass: 10, bands: [-10, 0, 1, 2, 30])).write == bytes("58 00 A0 06 14 00 0A 0B 0C 14"))
-    #expect(HeadsetChange.dsee(true).read == bytes("E6 01"))
-    #expect(HeadsetChange.chatOptions(.auto, .short).read == bytes("FA 0C"))
-    #expect(HeadsetChange.setting(key: HeadsetState.multipointKey, slot: 0xD2, on: true).write == bytes("D8 D2 00 00"))
-    #expect(HeadsetChange.setting(key: HeadsetState.multipointKey, slot: 0xD2, on: true).reconnects)
+@Test func encodesChanges() throws {
+    let s = try capturedState()
+    #expect(HeadsetChange.noise(.init(mode: .noiseCancelling, ambientLevel: 20, voiceFocus: false)).writes(s) == [bytes("68 17 01 01 00 00 14")])
+    #expect(HeadsetChange.noise(.init(mode: .off, ambientLevel: 99, voiceFocus: true)).writes(s) == [bytes("68 17 01 00 00 01 14")])
+    #expect(HeadsetChange.equalizer(.init(preset: 0xA0, clearBass: 10, bands: [-10, 0, 1, 2, 30])).writes(s) == [bytes("58 00 A0 06 14 00 0A 0B 0C 14")])
+    #expect(HeadsetChange.dsee(true).read(s) == bytes("E6 01"))
+    #expect(HeadsetChange.chatOptions(.auto, .short).read(s) == bytes("FA 0C"))
+    #expect(HeadsetChange.autoPowerOff(.never).writes(s) == [bytes("28 05 11 00")])
+    #expect(HeadsetChange.volume(99).writes(s) == [bytes("A8 20 1E")])
+    let multipoint = HeadsetChange.setting(key: HeadsetState.multipointKey, slot: 0xD2, on: true)
+    #expect(multipoint.writes(s) == [bytes("D8 D2 00 00")])
+    #expect(multipoint.reconnects)
 }
 
 @Test func confirmationComparesWithHeadsetReport() throws {

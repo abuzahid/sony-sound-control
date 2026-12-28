@@ -4,7 +4,7 @@ import ServiceManagement
 
 struct SavedCurve: Codable, Equatable, Identifiable, Sendable {
     var name: String
-    var clearBass: Int
+    var clearBass: Int?
     var bands: [Int]
     var id: String { name }
 }
@@ -19,7 +19,7 @@ struct SoundSnapshot: Equatable, Sendable {
     /// Only the differences are written; an unneeded priority write would restart the Bluetooth link.
     static func bestSoundChanges(from state: HeadsetState) -> [HeadsetChange] {
         var changes: [HeadsetChange] = []
-        if var noise = state.noise, noise.mode != .noiseCancelling { noise.mode = .noiseCancelling; changes.append(.noise(noise)) }
+        if var noise = state.noise, noise.mode != .noiseCancelling, state.noiseModes.contains(.noiseCancelling) { noise.mode = .noiseCancelling; changes.append(.noise(noise)) }
         if state.dsee == false { changes.append(.dsee(true)) }
         if state.priority == .stableConnection { changes.append(.priority(.soundQuality)) }
         return changes
@@ -42,12 +42,14 @@ final class AppModel {
     let headset = HeadsetController()
     let mic = MicGuard()
     let idle: IdlePowerOff
+    let handoff: SourceHandoff
     private(set) var beforeBestSound: SoundSnapshot?
     private(set) var curves: [SavedCurve]
     private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
 
     init() {
         idle = IdlePowerOff(headset: headset)
+        handoff = SourceHandoff(headset: headset)
         curves = UserDefaults.standard.data(forKey: "curves").flatMap { try? JSONDecoder().decode([SavedCurve].self, from: $0) } ?? []
     }
 
@@ -55,6 +57,7 @@ final class AppModel {
         headset.start()
         mic.start()
         idle.start()
+        handoff.start()
     }
 
     var hasBestSound: Bool {
@@ -86,6 +89,9 @@ final class AppModel {
         if !Equalizer.isEditable(eq.preset) { eq.preset = Equalizer.manualPreset }
         headset.perform(.equalizer(eq))
     }
+
+    /// Curves only fit headphones with the same number of bands.
+    var usableCurves: [SavedCurve] { curves.filter { $0.bands.count == headset.shown.equalizer?.bands.count } }
 
     func saveCurve(named name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)

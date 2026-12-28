@@ -3,7 +3,7 @@ import Foundation
 /// `--check FILE [--reconnects]`: changes each setting on the real headset, confirms it, and restores it.
 @MainActor
 enum HardwareCheck {
-    static func run(output: URL, reconnects: Bool, powerOff: Bool) async -> Int32 {
+    static func run(output: URL, reconnects: Bool, powerOff: Bool, handoff: Bool) async -> Int32 {
         var lines: [String] = [], failed = 0
         func log(_ line: String) {
             lines.append(line)
@@ -33,6 +33,32 @@ enum HardwareCheck {
             return headset.isConnected ? 1 : 0
         }
 
+        if handoff {
+            // Hands the sound to the other device, then plays near-silence on the Mac and times its return.
+            guard original.canSwitchSource, let mac = headset.macAddress, let start = original.source,
+                  let other = original.devices.first(where: { $0.address != mac }) else { log("FAIL needs two connected devices"); return 1 }
+            await headset.switchSource(to: other)
+            log("\(headset.state.source == other ? "PASS" : "FAIL") other device is the source")
+            AppModel.shared.handoff.start()
+            try? await Task.sleep(for: .seconds(2))
+            let player = Process()
+            player.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
+            player.arguments = ["-v", "0.001", "/System/Library/Sounds/Submarine.aiff"]
+            let began = Date()
+            try? player.run()
+            var heard: Int?
+            while Date().timeIntervalSince(began) < 6, headset.state.source?.address != mac {
+                if heard == nil, !AudioHardware.appsPlayingToHeadset().isEmpty { heard = Int(Date().timeIntervalSince(began) * 1000) }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            log("Mac sound noticed after \(heard.map(String.init) ?? "-") ms")
+            let ok = headset.state.source?.address == mac
+            log("\(ok ? "PASS" : "FAIL") Mac took over after \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+            await headset.switchSource(to: start)
+            log("\(headset.state.source == start ? "PASS" : "FAIL") source restored")
+            return ok ? 0 : 1
+        }
+
         func cycle(_ name: String, _ change: HeadsetChange, restore: HeadsetChange) async {
             for (step, item) in [("change", change), ("restore", restore)] {
                 headset.perform(item)
@@ -53,9 +79,16 @@ enum HardwareCheck {
             }
         } else {
             if let n = original.noise {
-                for mode in NoiseMode.allCases {
+                for mode in original.noiseModes {
                     await cycle("noise \(mode)", .noise(.init(mode: mode, ambientLevel: 7, voiceFocus: true)), restore: .noise(n))
                 }
+            }
+            // The headset ignores the ambient level outside Ambient Sound, so put it back from there.
+            if var n = original.noise, original.noiseModes.contains(.ambient) {
+                n.mode = .ambient
+                headset.perform(.noise(n))
+                await headset.settle()
+                if let start = original.noise { headset.perform(.noise(start)); await headset.settle() }
             }
             if let on = original.dsee { await cycle("dsee", .dsee(!on), restore: .dsee(on)) }
             if let on = original.speakToChat { await cycle("speak-to-chat", .speakToChat(!on), restore: .speakToChat(on)) }
@@ -64,7 +97,8 @@ enum HardwareCheck {
             }
             if let on = original.pauseWhenRemoved { await cycle("pause when removed", .pauseWhenRemoved(!on), restore: .pauseWhenRemoved(on)) }
             if let v = original.autoPowerOff { await cycle("auto power off", .autoPowerOff(v == .never ? .whenTakenOff : .never), restore: .autoPowerOff(v)) }
-            if let eq = original.equalizer {
+            if let v = original.volume, v > 0 { await cycle("volume", .volume(v - 2), restore: .volume(v)) }
+            if let eq = original.equalizer, eq.bands.count == 5, original.presets.contains(0x16) {
                 await cycle("preset bass boost", .preset(0x16), restore: .preset(eq.preset))
                 // Manual holds its own curve, so read it first and put exactly that back.
                 headset.perform(.preset(Equalizer.manualPreset))
