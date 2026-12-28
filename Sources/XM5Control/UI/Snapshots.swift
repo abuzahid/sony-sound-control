@@ -15,7 +15,7 @@ enum Snapshots {
         demo.dsee = false; demo.priority = .soundQuality; demo.speakToChat = true
         demo.chatSensitivity = .auto; demo.chatTimeout = .standard; demo.pauseWhenRemoved = true; demo.autoPowerOff = .whenTakenOff
         demo.volume = 24; demo.dseeName = "DSEE Extreme"; demo.autoPowerOffOptions = [.whenTakenOff, .never]
-        demo.functions = [0x6B, 0x23, 0xA1]; demo.isPlaying = false; demo.moreFunctions = [0x31]
+        demo.functions = [0x6B, 0x23, 0xA1]; demo.isPlaying = false; demo.moreFunctions = [0x31, 0x50]; demo.noiseButton = .cancellingAmbient; demo.soundLevel = 67
         demo.devices = [LinkedDevice(address: "1", name: "MacBook Pro", slot: 1), LinkedDevice(address: "2", name: "iPhone", slot: 2)]
         demo.sourceSlot = 1
         demo.settingSlots = [HeadsetState.multipointKey: 0xD2]
@@ -24,6 +24,7 @@ enum Snapshots {
         await render(MainView(model: model), "waiting", 860, 640, false, folder)
         model.headset.loadDemo(demo)
         model.idle.loadDemo()
+        model.listening.loadDemo()
         demo.firmware = "2.4.1"
         model.headset.loadDemo(demo)
         await render(MainView(model: model, page: .headset), "headset-old-firmware", 860, 700, false, folder)
@@ -45,9 +46,10 @@ enum Snapshots {
         meeting.start = .macCall
         model.scenes.save(meeting)
         await render(SceneEditor(model: model, scene: meeting), "scene-editor", 460, 560, false, folder)
+        await render(FinderSheet(model: model), "finder", 440, 180, false, folder)
         for dark in [false, true] {
             for page in MainView.Page.allCases {
-                await render(MainView(model: model, page: page), "\(page)-\(dark ? "dark" : "light")", 860, page == .sound ? 970 : page == .headset ? 860 : 740, dark, folder)
+                await render(MainView(model: model, page: page), "\(page)-\(dark ? "dark" : "light")", 860, page == .sound ? 1090 : page == .headset ? 1290 : 740, dark, folder)
             }
             await render(MenuPanel(model: model).background(Color(nsColor: .windowBackgroundColor)), "menu-\(dark ? "dark" : "light")", 310, 540, dark, folder)
         }

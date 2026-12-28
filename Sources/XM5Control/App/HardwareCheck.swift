@@ -132,6 +132,7 @@ enum HardwareCheck {
             }
             if let on = original.pauseWhenRemoved { await cycle("pause when removed", .pauseWhenRemoved(!on), restore: .pauseWhenRemoved(on)) }
             if let v = original.autoPowerOff { await cycle("auto power off", .autoPowerOff(v == .never ? .whenTakenOff : .never), restore: .autoPowerOff(v)) }
+            if let button = original.noiseButton { await cycle("noise button", .noiseButton(button == .all ? .cancellingAmbient : .all), restore: .noiseButton(button)) }
             if let v = original.volume, v > 0 { await cycle("volume", .volume(v - 2), restore: .volume(v)) }
             if let eq = original.equalizer, eq.bands.count == 5, original.presets.contains(0x16) {
                 await cycle("preset bass boost", .preset(0x16), restore: .preset(eq.preset))
@@ -147,7 +148,7 @@ enum HardwareCheck {
         }
         var now = headset.state, before = original
         now.battery = nil; before.battery = nil
-        now.isPlaying = nil; before.isPlaying = nil; now.isOnCall = false; before.isOnCall = false
+        now.isPlaying = nil; before.isPlaying = nil; now.soundLevel = nil; before.soundLevel = nil; now.isOnCall = false; before.isOnCall = false
         if now != before { failed += 1; log("FAIL settings differ from the start: \(now)") } else { log("PASS all original settings restored") }
         log("Done, \(failed) failed")
         return failed == 0 ? 0 : 1

@@ -3,6 +3,10 @@ import SwiftUI
 
 extension Color {
     /// Deep petrol, tuned separately for each appearance so text and strokes keep their contrast.
+    /// Opaque, because a translucent one-point line can draw as solid white in dark mode.
+    static let hairline = Color(nsColor: NSColor(name: nil) { appearance in
+        NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.27 : 0.82, alpha: 1)
+    })
     static let petrol = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? NSColor(srgbRed: 0.36, green: 0.78, blue: 0.80, alpha: 1)

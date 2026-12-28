@@ -41,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !atLogin { showWindow() }
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for command in urls.compactMap(LinkCommand.init) { Task { await AppModel.shared.run(command) } }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         showWindow()
         return false

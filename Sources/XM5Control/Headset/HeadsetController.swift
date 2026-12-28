@@ -152,6 +152,11 @@ final class HeadsetController {
         if isConnected, let playback = state.playbackRead { _ = try? await query(playback, timeout: 1) }
     }
 
+    func refreshLevel() async {
+        guard isConnected, let link, let type = state.levelType else { return }
+        _ = try? await link.request([0x5A, type], table: .dataMdrNo2, expect: .init(.dataMdrNo2, 0x5B, type), timeout: 1)
+    }
+
     private func linkClosed(_ error: Error) {
         drop()
         phase = Date() < restartExpectedUntil ? .connecting : .waiting

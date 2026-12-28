@@ -55,6 +55,9 @@ extension HeadsetState {
         }
     }
 
+    /// Which form of the listening level request the model answers.
+    var levelType: UInt8? { family == .v2 ? [(0x50, 0x00), (0x52, 0x02), (0x51, 0x01), (0x53, 0x03)].first { moreFunctions.contains($0.0) }?.1 : nil }
+
     var volumeRead: [UInt8]? { playbackRead == nil ? nil : family == .v1 ? [0xA6, 0x01, 0x20] : [0xA6, 0x20] }
 
     /// Routes the headset's confirmation prompts to this app.
@@ -100,6 +103,7 @@ extension HeadsetState {
             if let power = powerOffSelector { reads += [[0x20, power], [0x26, power]] }
             if has(0xFC) { reads += [[0xF6, 0x0C], [0xFA, 0x0C]] }
         }
+        if family == .v2, has(0x69) { reads.append([0x66, 0x30]) }
         return reads + refreshReads
     }
 

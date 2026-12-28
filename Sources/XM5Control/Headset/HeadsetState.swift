@@ -17,6 +17,19 @@ struct NoiseControl: Equatable, Sendable {
     var voiceFocus: Bool
 }
 
+/// Which modes a press of the headset's noise button steps through.
+enum NoiseButton: UInt8, CaseIterable, Sendable {
+    case all = 0x01, cancellingAmbient = 0x02, cancellingOff = 0x03, ambientOff = 0x04
+    var title: String {
+        switch self {
+        case .all: "Cancelling, Ambient, Off"
+        case .cancellingAmbient: "Cancelling, Ambient"
+        case .cancellingOff: "Cancelling, Off"
+        case .ambientOff: "Ambient, Off"
+        }
+    }
+}
+
 struct Equalizer: Equatable, Sendable {
     static let manualPreset: UInt8 = 0xA0
 
@@ -119,6 +132,10 @@ struct HeadsetState: Equatable, Sendable {
     var equalizerAvailable = true
     /// Bands run from minus this to plus this; the headset sends them with this added.
     var bandLimit = 10
+    /// The modes the noise button steps through.
+    var noiseButton: NoiseButton?
+    /// How loud the headset is playing, in decibels. Nil while nothing plays.
+    var soundLevel: Int?
     var dsee: Bool?
     var dseeName = "DSEE"
     var priority: ConnectionPriority?

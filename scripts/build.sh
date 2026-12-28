@@ -13,6 +13,19 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/XM5Control" "$APP/Contents/MacOS/"
 cp Resources/Info.plist "$APP/Contents/"
 cp build/AppIcon.icns THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
+# Describes the app's Shortcuts actions to macOS. Xcode does this for its own projects; here it is a separate step.
+INTERMEDIATES=.build/out/Intermediates.noindex/XM5Control.build/Release
+CONSTANTS=(${(f)"$(find $INTERMEDIATES -name '*.swiftconstvalues' 2>/dev/null)"})
+if (( ${#CONSTANTS} )); then
+  print -l $PWD/$^CONSTANTS > build/constants.txt
+  find "$PWD/Sources/XM5Control" -name '*.swift' > build/sources.txt
+  DEVELOPER=$(xcode-select -p)
+  xcrun appintentsmetadataprocessor --output "$APP/Contents/Resources" --toolchain-dir "$DEVELOPER/Toolchains/XcodeDefault.xctoolchain" \
+    --module-name XM5Control --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" --xcode-version "$(xcodebuild -version | awk '/Build/{print $3}')" \
+    --platform-family macOS --deployment-target 15.0 --target-triple "$(uname -m)-apple-macos15.0" \
+    --source-file-list build/sources.txt --swift-const-vals-list build/constants.txt --force --quiet-warnings > build/intents.log 2>&1 \
+    || echo "Shortcuts actions were not added; see build/intents.log"
+fi
 # The stable identifier keeps the Bluetooth permission across rebuilds.
 codesign --force --sign - --identifier local.xm5control --requirements '=designated => identifier "local.xm5control"' "$APP"
 codesign --verify --strict "$APP"

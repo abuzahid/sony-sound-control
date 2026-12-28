@@ -54,6 +54,14 @@ enum AudioHardware {
         }
     }
 
+    /// The headset's microphone is its own device, separate from its speaker.
+    static func isHeadsetMicRunning() -> Bool {
+        devices().contains { id in
+            var streams = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput), bytes: UInt32 = 0
+            return SonyFamily.isSupported(name: name(id)) && AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr && bytes > 0 && isRunning(id)
+        }
+    }
+
     /// The name of an app recording from the headset, which is what puts it in call mode.
     static func appUsingHeadsetMic() -> String? {
         for process in objects(kAudioHardwarePropertyProcessObjectList) where read(process, kAudioProcessPropertyIsRunningInput, UInt32(0)) != 0 {

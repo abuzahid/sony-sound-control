@@ -13,6 +13,10 @@ extension HeadsetState {
                 moreFunctions.insert(try r.u8())
                 _ = try r.u8()
             }
+        case 0x5B, 0x59:
+            guard try r.u8() == levelType else { return }
+            let level = try r.u8()
+            soundLevel = level == 0xFF ? nil : Int(level)
         case 0x37, 0x39:
             let type = try r.u8()
             guard type == 0x00 || type == 0x02 else { return }
@@ -61,6 +65,7 @@ extension HeadsetState {
         case 0x57, 0x59: try decodeEqualizer(&r)
         case 0x67, 0x69:
             let type = try r.u8()
+            if type == 0x30 { noiseButton = NoiseButton(rawValue: try r.u8()); return }
             guard type == noiseSelector else { return }
             _ = try r.u8()
             let active = try r.u8() == 0x01

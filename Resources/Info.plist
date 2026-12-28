@@ -12,6 +12,7 @@
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSUIElement</key><true/>
+	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>local.xm5control</string><key>CFBundleURLSchemes</key><array><string>xm5control</string></array></dict></array>
 	<key>NSBluetoothAlwaysUsageDescription</key><string>XM5 Control reads and changes your headphones' settings over Bluetooth. Nothing leaves this Mac.</string>
 	<key>NSHighResolutionCapable</key><true/>
 </dict></plist>

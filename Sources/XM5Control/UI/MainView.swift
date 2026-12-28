@@ -20,7 +20,7 @@ struct MainView: View {
     var body: some View {
         HStack(spacing: 0) {
             Rail(model: model, page: $page).frame(width: 224)
-            Color(nsColor: .separatorColor).frame(width: 1)
+            Color.hairline.frame(width: 1)
             Group {
                 if model.headset.isConnected || page == .devices || page == .scenes {
                     ScrollView {
@@ -148,6 +148,7 @@ private struct SoundPage: View {
     @State private var naming = false
     @State private var name = ""
     @State private var askPriority = false
+    @State private var finding = false
 
     var body: some View {
         let headset = model.headset, state = headset.shown
@@ -167,6 +168,15 @@ private struct SoundPage: View {
                     }), in: 0...30).accessibilityLabel("Headphone volume")
                     Text("\(volume)").monospacedDigit().frame(width: 28, alignment: .trailing)
                 }
+                ToggleRow(title: "Limit the volume", detail: "Turns the headphones down when they go over your limit, from either device.", isOn: model.volume.hasLimit) { model.volume.setHasLimit($0) }
+                if model.volume.hasLimit {
+                    HStack(spacing: 12) {
+                        Text("Highest volume")
+                        Slider(value: Binding(get: { Double(model.volume.limit) }, set: { model.volume.setLimit(Int($0.rounded())) }), in: 5...30).accessibilityLabel("Highest volume")
+                        Text("\(model.volume.limit)").monospacedDigit().frame(width: 28, alignment: .trailing)
+                    }
+                }
+                ToggleRow(title: "Restore the volume after call mode", detail: "The headphones keep a separate volume while their mic is in use.", isOn: model.volume.restores) { model.volume.setRestores($0) }
             }
         }
         if let eq = state.equalizer {
@@ -175,6 +185,7 @@ private struct SoundPage: View {
                     SectionTitle(text: "Equalizer")
                     Spacer()
                     EqualizerMenu(model: model).fixedSize()
+                    Button("Find my sound…") { finding = true }.sheet(isPresented: $finding) { FinderSheet(model: model) }
                     Button("Save curve…") { name = ""; naming = true }
                         .popover(isPresented: $naming, arrowEdge: .bottom) { nameForm }
                 }
@@ -291,6 +302,17 @@ private struct HeadsetPage: View {
                 ToggleRow(title: "Pause music", isOn: on) { headset.perform(.pauseWhenRemoved($0)) }
             }
         }
+        if let button = state.noiseButton {
+            VStack(alignment: .leading, spacing: 16) {
+                SectionTitle(text: "Noise button")
+                SettingRow(title: "Each press steps through") {
+                    Picker("Each press steps through", selection: Binding(get: { button }, set: { headset.perform(.noiseButton($0)) })) {
+                        ForEach(NoiseButton.allCases, id: \.self) { Text($0.title) }
+                    }.fixedSize()
+                }
+            }
+        }
+        if state.levelType != nil { ListeningSection(log: model.listening, level: state.soundLevel) }
         if let value = state.autoPowerOff {
             VStack(alignment: .leading, spacing: 16) {
                 SectionTitle(text: "Power")
@@ -322,6 +344,43 @@ private struct HeadsetPage: View {
                 }
             }
         }
+    }
+}
+
+private struct ListeningSection: View {
+    let log: ListeningLog
+    let level: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "Listening level")
+            ToggleRow(title: "Keep a daily average", detail: "Stored only on this Mac, for 30 days. The World Health Organization suggests at most 80 dB for 40 hours a week.", isOn: log.isOn) { log.setOn($0) }
+            if log.isOn {
+                SettingRow(title: "Now") { Text(level.map { $0 > 0 ? "\($0) dB" : "Very quiet" } ?? "Nothing playing").foregroundStyle(.secondary) }
+                if log.days.isEmpty {
+                    Text("Your daily averages appear here once you have listened for a while.").foregroundStyle(.secondary)
+                } else {
+                    VStack(spacing: 7) { ForEach(log.week(), id: \.date) { row($0.date, $0.day) } }
+                    Button("Clear history") { log.clear() }
+                }
+            }
+        }
+    }
+
+    private func row(_ date: Date, _ day: ListeningDay) -> some View {
+        HStack(spacing: 12) {
+            Text(Calendar.current.isDateInToday(date) ? "Today" : date.formatted(.dateTime.weekday(.wide))).frame(width: 90, alignment: .leading)
+            GeometryReader { proxy in
+                // 40 to 100 dB covers everything from a whisper to a level that harms hearing within minutes.
+                let share = day.average.map { min(1, max(0.02, Double($0 - 40) / 60)) } ?? 0
+                Capsule().fill((day.average ?? 0) > 80 ? Color.orange : Color.petrol).frame(width: proxy.size.width * share)
+            }
+            .frame(height: 8)
+            Text(day.average.map { "\($0) dB" } ?? "None").monospacedDigit().frame(width: 56, alignment: .trailing)
+            Text(day.average == nil ? "" : Duration.seconds(day.seconds).formatted(.units(allowed: [.hours, .minutes], width: .narrow))).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+        }
+        .font(.callout)
+        .accessibilityElement(children: .combine)
     }
 }
 

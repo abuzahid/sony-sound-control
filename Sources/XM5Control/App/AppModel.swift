@@ -47,6 +47,8 @@ final class AppModel {
     let battery: BatteryAlert
     let scenes: Scenes
     let keys: HotKeys
+    let volume: VolumeGuard
+    let listening: ListeningLog
     private(set) var beforeBestSound: SoundSnapshot?
     private(set) var curves: [SavedCurve]
     private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -60,6 +62,8 @@ final class AppModel {
         battery = BatteryAlert(headset: headset)
         scenes = Scenes(headset: headset, mic: mic, stores: !isDemo)
         keys = HotKeys(stores: !isDemo)
+        volume = VolumeGuard(headset: headset)
+        listening = ListeningLog(headset: headset, stores: !isDemo)
         curves = UserDefaults.standard.data(forKey: "curves").flatMap { try? JSONDecoder().decode([SavedCurve].self, from: $0) } ?? []
     }
 
@@ -72,6 +76,8 @@ final class AppModel {
         calls.start()
         battery.start()
         scenes.start()
+        volume.start()
+        listening.start()
         keys.perform = { [weak self] in self?.run($0) }
         keys.start()
     }
@@ -91,6 +97,37 @@ final class AppModel {
         default:
             if let scene = scenes.list.first(where: { HotKeys.scene($0.id) == action }) { scenes.apply(scene) }
         }
+    }
+
+    /// Shortcuts and links can start the app, so give the headphones time to connect.
+    func waitUntilConnected() async -> Bool {
+        let end = Date().addingTimeInterval(15)
+        while !headset.isConnected, Date() < end { try? await Task.sleep(for: .milliseconds(200)) }
+        return headset.isConnected
+    }
+
+    /// Returns false when the headphones are away or the command does not fit them.
+    @discardableResult
+    func run(_ command: LinkCommand) async -> Bool {
+        guard await waitUntilConnected() else { return false }
+        switch command {
+        case .scene(let name):
+            guard let scene = scenes.list.first(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
+                headset.show("There is no scene called \(name).")
+                return false
+            }
+            scenes.apply(scene)
+        case .noise(let mode):
+            guard var noise = headset.shown.noise, headset.shown.noiseModes.contains(mode) else { return false }
+            noise.mode = mode
+            headset.perform(.noise(noise))
+        case .switchSource:
+            guard headset.shown.canSwitchSource else { return false }
+            run(HotKeys.source)
+        case .undoScene: scenes.undo()
+        }
+        await headset.settle()
+        return true
     }
 
     func deleteScene(_ scene: SoundScene) {

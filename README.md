@@ -19,7 +19,10 @@ You only see the controls your model reports.
 ### Sound
 - **Noise control:** noise cancelling, Ambient Sound with an adjustable level and voice focus, or off
 - **Volume:** a slider for the headphones' own volume, showing which device it applies to
+- **Volume limit:** turns the headphones down when either device goes over your maximum
+- **Volume memory:** brings your music volume back after call mode, never louder than it was
 - **Equalizer:** drag the points on the curve, with five or ten bands depending on the model, and Clear Bass where available
+- **Find my sound:** compare A and B over six rounds with your own music, and the app builds an equalizer curve for you
 - **Presets:** Sony's presets, plus your own curves that you can save, apply and delete
 - **DSEE:** restores detail lost in compressed audio
 - **Connection priority:** sound quality or a stable connection
@@ -46,12 +49,15 @@ You only see the controls your model reports.
 ### Headset
 - **Speak-to-Chat:** pause when you speak, with voice sensitivity and resume time
 - **Wear detection:** pause music when you take the headphones off
+- **Noise button:** choose which modes each press steps through
+- **Listening level:** how loud the headphones are playing now, with daily averages kept for 30 days, only on your Mac
 - **Automatic power off:** when taken off, after 5 minutes to 8 hours without sound, or never ([details](#the-power-off-timer))
 - **Firmware check:** shows the version, and links to Sony's update page if yours is older than the tested one
 
 ### Mac app
 - **Menu bar panel:** battery level and the main controls, without opening the window
 - **Keyboard shortcuts:** for noise control, switching devices and each scene, from any app
+- **Apple Shortcuts and links:** control the headphones from the Shortcuts app, Raycast or a script ([details](#apple-shortcuts-and-links))
 - **Low battery alert:** a notification at 20% and at 10%
 - **Status at a glance:** battery, charging, Bluetooth audio format and current microphone
 - **Confirmed changes:** each setting is read back from the headphones, and you are told if they refuse it
@@ -127,6 +133,19 @@ Open **Scenes**, click **Edit** and choose when the scene starts:
 
 When a scene ends, your earlier settings return, except any you changed yourself in the meantime. If two scenes overlap, the newest one wins.
 
+## Apple Shortcuts and links
+
+The Shortcuts app offers four actions: **Apply Headphone Scene**, **Set Headphone Noise Control**, **Switch Headphones Between Devices** and **Get Headphone Battery**. macOS indexes them when the app is installed, but running them has not been tested yet.
+
+These links do the same from any app or script, for example `open "xm5control://scene/Focus"`. They open XM5 Control if needed.
+
+| Link | What it does |
+| --- | --- |
+| `xm5control://scene/Focus` | Applies the scene with that name. Write spaces as `%20` |
+| `xm5control://scene/undo` | Undoes the last scene |
+| `xm5control://noise/cancelling`, `/ambient` or `/off` | Sets noise control |
+| `xm5control://source/switch` | Moves the sound to the other connected device |
+
 ## The power-off timer
 
 The WH-1000XM5 only offers two power-off settings of its own: "When taken off" and "Never". It refuses any other time. To set your own, open **Headset > Power**, choose **After silence**, and pick 5 minutes to 8 hours.
@@ -167,9 +186,11 @@ The app does not install firmware itself. Sony provides updates through its Soun
 ## Known limits
 
 - The WH-1000XM5 acknowledges but refuses changes to the touch panel setting, so the app has no switch for it.
+- The app cannot change what the Quick Access taps do. The headphones report the setting, but what its values mean is not documented.
+- The volume limit acts after the volume goes over, usually within a second, and only while the app is open and connected. To protect your hearing on an iPhone, also use its own Headphone Safety settings.
 - macOS does not support LDAC. AAC is the best codec available.
 - The app cannot install firmware. See [Firmware](#firmware).
-- Not yet tested on real headphones: changing connection priority, the timer's power-off command, the automatic microphone with the lid closed, and pausing for a real phone call.
+- Not yet tested on real headphones: changing connection priority, the timer's power-off command, the automatic microphone with the lid closed, pausing for a real phone call, the listening history over a full day, the full Find my sound steps, and running the Shortcuts actions.
 
 ## Development
 
@@ -194,10 +215,10 @@ APP="build/XM5 Control.app/Contents/MacOS/XM5Control"
 | --- | --- |
 | `Sources/XM5Control/Link` | Bluetooth channel and Sony's message framing |
 | `Sources/XM5Control/Headset` | Decoding replies, and writing and confirming each setting |
-| `Sources/XM5Control/Mac` | Microphone choice, the power-off timer, two-device switching, phone calls, battery alerts and Mac audio state |
+| `Sources/XM5Control/Mac` | Microphone choice, the power-off timer, two-device switching, phone calls, battery alerts, volume rules, the listening history and Mac audio state |
 | `Sources/XM5Control/Scenes` | Scenes, and what starts them |
 | `Sources/XM5Control/UI` | Main window, menu bar panel and snapshots |
-| `Sources/XM5Control/App` | App startup, shared state and the hardware check |
+| `Sources/XM5Control/App` | App startup, shared state, keyboard shortcuts, Shortcuts actions, links and the hardware check |
 | `Tests` | Unit tests, mostly using replies captured from real headphones |
 
 ## Credits and license

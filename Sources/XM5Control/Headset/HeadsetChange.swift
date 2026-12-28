@@ -12,6 +12,7 @@ enum HeadsetChange: Equatable, Sendable {
     case pauseWhenRemoved(Bool)
     case autoPowerOff(AutoPowerOff)
     case volume(Int)
+    case noiseButton(NoiseButton)
     case setting(key: String, slot: UInt8, on: Bool)
 
     /// The messages that make this change on the connected model. Empty when the model has no such setting.
@@ -40,6 +41,7 @@ enum HeadsetChange: Equatable, Sendable {
         case .pauseWhenRemoved(let on): return [[0xF8, 0x01, flag(on)]]
         case .autoPowerOff(let value): return s.powerOffSelector.map { [[0x28, $0, value.rawValue, 0x00]] } ?? []
         case .volume(let value): return [[0xA8, 0x20, UInt8(min(30, max(0, value)))]]
+        case .noiseButton(let value): return s.noiseButton == nil ? [] : [[0x68, 0x30, value.rawValue]]
         case .setting(_, let slot, let on): return [[0xD8, slot, 0x00, flag(on)]]
         }
     }
@@ -69,6 +71,7 @@ enum HeadsetChange: Equatable, Sendable {
         case .pauseWhenRemoved(let on): return [[0xF8, 0x03, 0x00, flag(on)]]
         case .autoPowerOff(let value): return s.powerOffSelector.map { [[0xF8, $0, 0x01, value.rawValue, value.rawValue]] } ?? []
         case .volume(let value): return [[0xA8, 0x01, 0x20, UInt8(min(30, max(0, value)))]]
+        case .noiseButton: return []
         case .setting(_, let slot, let on): return [[0xD8, slot, 0x01, flag(on)]]
         }
     }
@@ -99,6 +102,7 @@ enum HeadsetChange: Equatable, Sendable {
         case .pauseWhenRemoved: "pause"
         case .autoPowerOff: "powerOff"
         case .volume: "volume"
+        case .noiseButton: "noiseButton"
         case .setting(let key, _, _): key
         }
     }
@@ -122,6 +126,7 @@ enum HeadsetChange: Equatable, Sendable {
         case .pauseWhenRemoved: "Pause when removed"
         case .autoPowerOff: "Automatic power off"
         case .volume: "Volume"
+        case .noiseButton: "Noise button"
         case .setting(let key, _, _): key == HeadsetState.multipointKey ? "Two-device connection" : "This setting"
         }
     }
@@ -139,6 +144,7 @@ enum HeadsetChange: Equatable, Sendable {
         case .pauseWhenRemoved(let on): s.pauseWhenRemoved = on
         case .autoPowerOff(let value): s.autoPowerOff = value
         case .volume(let value): s.volume = value
+        case .noiseButton(let value): s.noiseButton = value
         case .setting(_, let slot, let on): s.settingValues[slot] = on
         }
         return s
