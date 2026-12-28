@@ -68,6 +68,8 @@ private struct Rail: View {
                     }
                     if model.mic.headsetMicInUse {
                         fact("exclamationmark.triangle.fill", "Call mode, lower quality").foregroundStyle(.orange)
+                        Text(model.mic.callModeReason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if model.mic.input?.isHeadset == true { Button("Use the Mac's mic") { model.mic.useMacMic() } }
                     } else if let input = model.mic.input {
                         fact("mic", input.name)
                     }
@@ -369,7 +371,7 @@ private struct DevicesPage: View {
                 Text("Connect the headphones to this Mac to change this setting.").foregroundStyle(.secondary)
             }
             if headset.isConnected, headset.shown.canSwitchSource {
-                ToggleRow(title: "Switch to whichever plays last", detail: "Sound started on this Mac takes over from the other device. If the headphones move to the other device, this Mac pauses.", isOn: model.handoff.isOn) { model.handoff.setOn($0) }
+                ToggleRow(title: "Switch to whichever plays last", detail: "Sound started on this Mac takes over from the other device. If the other device starts playing, this Mac pauses. Notifications do not pause it.", isOn: model.handoff.isOn) { model.handoff.setOn($0) }
                 SettingRow(title: "Sound from") { SourcePicker(model: model).fixedSize() }
             }
         }

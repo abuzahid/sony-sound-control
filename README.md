@@ -73,11 +73,15 @@ Sony's headphones normally stay with the first device until it stops. With **Swi
 | What happens | What the app does | Tested on the WH-1000XM5 |
 | --- | --- | --- |
 | The Mac starts playing while the headphones are on the phone | Pauses the phone if it is playing, then moves the sound to the Mac | The move took about 0.2 seconds. Pausing a phone that is playing is not tested yet |
-| The headphones move to the phone while the Mac plays | Pauses the Mac | Not tested yet |
+| The headphones move to the phone while the Mac plays, and the phone reports playback | Pauses the Mac after about a second | Not tested yet |
+| The headphones move to the phone for a notification or another short sound | Leaves the Mac playing and brings the sound back after about 2.5 seconds | Not tested yet |
 | The phone starts but the headphones stay on the Mac | Nothing, because the app is not told. Choose the phone under **Sound from** | |
 
 - It works only while the app is open and connected, on models that report source switching.
-- It does nothing during a call. Alert sounds do not cause a switch.
+- It does nothing during a call. macOS alert sounds do not cause a switch.
+- The app cannot lower one device and mix in the other. While a phone alert plays, the Mac keeps playing but you don't hear it.
+- The Mac may not be able to take over while an app uses the headphone microphone. The app tries three times.
+- If the phone takes the sound repeatedly within 30 seconds, the app treats it as playing and pauses the Mac.
 - An app that keeps its audio running while silent does not count as starting again.
 - Pausing the Mac uses a private macOS function, because there is no public one. If Apple removes it, the Mac will not pause.
 
@@ -112,7 +116,8 @@ The app does not install firmware itself. Sony provides updates through its Soun
 | Problem | Try this |
 | --- | --- |
 | The app does not connect | Check that the headphones are connected in macOS Bluetooth settings and that the app is allowed to use Bluetooth. Close other apps that control the headphones. |
-| Music sounds thin or muffled | An app is probably using the headphone microphone. Turn on Mic Guard. |
+| Music sounds thin or muffled, or the app shows "Call mode" | An app is using the headphone microphone, and XM5 Control names it. System Settings does this while its Sound page is open. Click **Use the Mac's mic**, or turn on Mic Guard. |
+| The headphones are missing from the microphone list | Disconnect them in the Mac's Bluetooth menu and connect them again. |
 | People can't hear you through the headphones | Mic Guard is on. Turn it off for the call. |
 | The sound is too quiet | Raise **Volume** on the Sound page, and the volume on the device that is playing. Try the **Flat** equalizer preset. On an iPhone, check **Settings > Sounds & Haptics > Headphone Safety**. |
 | A phone won't connect | Turn on **Connect to two devices** on the Devices page and follow the steps there. |
@@ -138,7 +143,7 @@ APP="build/XM5 Control.app/Contents/MacOS/XM5Control"
 "$APP" --check report.txt               # changes, confirms and restores settings on the real headphones
 "$APP" --check report.txt --reconnects  # does the same for the two-device setting; they disconnect briefly
 "$APP" --check report.txt --power-off   # turns them off, if there is silence within 45 seconds
-"$APP" --check report.txt --handoff     # moves the sound to the other device and back
+"$APP" --check report.txt --handoff     # checks switching between two connected devices
 "$APP" --snapshot folder                # renders the interface to PNG files
 ```
 

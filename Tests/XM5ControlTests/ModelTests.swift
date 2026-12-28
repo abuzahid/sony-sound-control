@@ -104,28 +104,77 @@ private func deviceList(source: UInt8) -> String {
     #expect(s.source?.name == "Phone" && s.canSwitchSource)
 }
 
-@Test func latestDeviceToPlayWins() {
+private extension HandoffRule {
+    mutating func at(_ time: Double, _ source: Source, apps: Set<UInt32> = [1], playing: Bool = false, call: Bool = false) -> Action? {
+        update(Now(macApps: apps, source: source, isPlaying: playing, onCall: call, time: time))
+    }
+}
+
+@Test func macTakesOverWhenItStartsPlaying() {
     var rule = HandoffRule()
-    #expect(rule.update(macApps: [], source: .other, onCall: false) == nil)
-    #expect(rule.update(macApps: [1], source: .other, onCall: false) == .takeOver)
-    #expect(rule.update(macApps: [1], source: .mac, onCall: false) == nil)
-    #expect(rule.update(macApps: [1], source: .other, onCall: false) == .pauseMac)
-    // The Mac takes a moment to go quiet. That must not count as it starting again.
-    #expect(rule.update(macApps: [1], source: .other, onCall: false) == nil)
-    #expect(rule.update(macApps: [], source: .other, onCall: false) == nil)
-    #expect(rule.update(macApps: [1], source: .other, onCall: false) == .takeOver)
+    #expect(rule.at(0, .other, apps: []) == nil)
+    #expect(rule.at(0.25, .other) == .takeOver)
+    #expect(rule.at(0.5, .mac) == nil)
+    #expect(rule.at(9, .mac) == nil)
 }
 
 @Test func aSecondMacAppStartingAlsoTakesOver() {
     var rule = HandoffRule()
-    #expect(rule.update(macApps: [1], source: .other, onCall: false) == nil)
-    #expect(rule.update(macApps: [1, 2], source: .other, onCall: false) == .takeOver)
-    #expect(rule.update(macApps: [2], source: .other, onCall: false) == nil)
+    #expect(rule.at(0, .other) == nil)
+    #expect(rule.at(1, .other, apps: [1, 2]) == .takeOver)
 }
 
-@Test func handoffStaysOutOfCallsAndStartup() {
+@Test func aRefusedTakeOverIsRetriedAFewTimes() {
     var rule = HandoffRule()
-    #expect(rule.update(macApps: [1], source: .other, onCall: false) == nil)
-    #expect(rule.update(macApps: [], source: .other, onCall: true) == nil)
-    #expect(rule.update(macApps: [1], source: .other, onCall: true) == nil)
+    _ = rule.at(0, .other, apps: [])
+    let actions = stride(from: 1.0, to: 12, by: 0.25).compactMap { rule.at($0, .other) }
+    #expect(actions == [.takeOver, .takeOver, .takeOver])
+}
+
+@Test func musicOnTheOtherDevicePausesTheMac() {
+    var rule = HandoffRule()
+    _ = rule.at(0, .mac, playing: true)
+    #expect(rule.at(0.25, .other, playing: true) == nil) // may still be the Mac's own state
+    #expect(rule.at(1.25, .other, playing: true) == .pauseMac)
+    #expect(rule.at(9, .other, playing: true) == nil)
+    #expect(rule.at(10, .other, apps: []) == nil)
+    #expect(rule.at(11, .other) == .takeOver)
+}
+
+@Test func aNotificationNeverPausesTheMac() {
+    var rule = HandoffRule()
+    _ = rule.at(0, .mac, playing: true)
+    #expect(rule.at(0.25, .other) == nil && rule.isDeciding)
+    #expect(rule.at(2, .other) == nil)
+    #expect(rule.at(2.75, .other) == .returnToMac)
+    #expect(rule.at(3, .mac) == nil && !rule.isDeciding)
+}
+
+@Test func aDeviceThatKeepsTakingTheSoundWins() {
+    var rule = HandoffRule(), actions: [HandoffRule.Action] = []
+    for round in 0..<4 {
+        let start = Double(round) * 4
+        _ = rule.at(start, .mac)
+        _ = rule.at(start + 0.25, .other)
+        if let action = rule.at(start + 3, .other) { actions.append(action) }
+    }
+    #expect(actions == [.returnToMac, .returnToMac, .returnToMac, .pauseMac])
+}
+
+@Test func handoffStaysOutOfCallsAndThenReturns() {
+    var rule = HandoffRule()
+    _ = rule.at(0, .mac)
+    #expect(rule.at(1, .other) == nil)
+    #expect(rule.at(2, .other, call: true) == nil)
+    #expect(rule.at(60, .other, apps: [1, 2], call: true) == nil)
+    #expect(rule.at(61, .other) == nil)
+    #expect(rule.at(64, .other) == .returnToMac)
+}
+
+@Test func choosingTheOtherDeviceSticks() {
+    var rule = HandoffRule()
+    rule.chooseOther(at: 0)
+    _ = rule.at(0.1, .mac)
+    #expect(rule.at(0.5, .other) == nil)
+    #expect(rule.at(5, .other) == nil && !rule.isDeciding)
 }

@@ -52,8 +52,25 @@ enum HardwareCheck {
                 try? await Task.sleep(for: .milliseconds(20))
             }
             log("Mac sound noticed after \(heard.map(String.init) ?? "-") ms")
-            let ok = headset.state.source?.address == mac
+            var ok = headset.state.source?.address == mac
             log("\(ok ? "PASS" : "FAIL") Mac took over after \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+            if ok {
+                // Moves the sound away while the Mac plays and the other device is quiet, as a notification would.
+                player.terminate()
+                try? await Task.sleep(for: .seconds(1))
+                let music = Process()
+                music.executableURL = URL(fileURLWithPath: "/bin/sh")
+                music.arguments = ["-c", "for i in 1 2 3 4 5 6 7 8; do /usr/bin/afplay -v 0.001 /System/Library/Sounds/Submarine.aiff; done"]
+                try? music.run()
+                try? await Task.sleep(for: .seconds(1))
+                await headset.switchSource(to: other)
+                let left = Date()
+                while Date().timeIntervalSince(left) < 6, headset.state.source?.address != mac { try? await Task.sleep(for: .milliseconds(20)) }
+                ok = headset.state.source?.address == mac
+                log("\(ok ? "PASS" : "FAIL") sound came back after \(Int(Date().timeIntervalSince(left) * 1000)) ms, Mac still playing: \(music.isRunning)")
+                music.terminate()
+            }
+            log("headphone mic used by: \(AudioHardware.appUsingHeadsetMic() ?? "nobody"), call: \(headset.state.isOnCall), playing: \(headset.state.isPlaying.map(String.init) ?? "-"), message: \(headset.message ?? "none")")
             await headset.switchSource(to: start)
             log("\(headset.state.source == start ? "PASS" : "FAIL") source restored")
             return ok ? 0 : 1

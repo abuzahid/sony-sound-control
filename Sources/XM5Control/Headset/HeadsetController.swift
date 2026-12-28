@@ -130,21 +130,26 @@ final class HeadsetController {
     }
 
     /// Moves the sound to `device`. The one playing now is paused first, so the two never overlap.
-    func switchSource(to device: LinkedDevice) async {
+    func switchSource(to device: LinkedDevice, quietly: Bool = false) async {
         guard isConnected, let link, state.canSwitchSource, state.source != device else { return }
         do {
             if state.isPlaying == true { try await link.send([0xA4, 0x01, 0x00, 0x01]) }
             let reply = try await link.request([0x3C, 0x01] + Array(device.address.utf8), table: .dataMdrNo2, expect: .init(.dataMdrNo2, 0x3D, 0x01))
             switch reply.byte(2) {
             case 0x00: state.sourceSlot = device.slot
+            case _ where quietly: break
             case 0x02: show("The headphones can't switch during a call.")
             case 0x03: show("\(device.name) has no sound connection to the headphones.")
             default: show("The headphones did not switch to \(device.name).")
             }
             if inFlight == nil && pending.isEmpty { shown = state }
         } catch {
-            if isConnected { show("The headphones did not switch to \(device.name). \(error.localizedDescription)") }
+            if isConnected, !quietly { show("The headphones did not switch to \(device.name). \(error.localizedDescription)") }
         }
+    }
+
+    func refreshPlayback() async {
+        if isConnected, let playback = state.playbackRead { _ = try? await query(playback, timeout: 1) }
     }
 
     private func linkClosed(_ error: Error) {

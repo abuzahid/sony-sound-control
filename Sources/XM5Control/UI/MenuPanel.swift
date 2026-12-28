@@ -30,7 +30,7 @@ struct MenuPanel: View {
                 if let on = state.dsee { ToggleRow(title: state.dseeName, isOn: on) { headset.perform(.dsee($0)) } }
                 ToggleRow(title: "Mic Guard", isOn: model.mic.isOn) { model.mic.setOn($0) }
                 if model.mic.headsetMicInUse {
-                    Label("An app is using the headphone mic, so sound quality is reduced.", systemImage: "exclamationmark.triangle.fill")
+                    Label(model.mic.callModeReason, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout).foregroundStyle(.orange)
                 }
                 BestSoundButton(model: model)

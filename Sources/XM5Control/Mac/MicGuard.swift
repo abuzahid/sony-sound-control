@@ -25,6 +25,9 @@ final class MicGuard {
     private(set) var isOn = UserDefaults.standard.object(forKey: "micGuard") as? Bool ?? true
     private(set) var input: InputDevice?
     private(set) var headsetMicInUse = false
+    private(set) var headsetMicApp: String?
+
+    var callModeReason: String { "\(headsetMicApp ?? "An app") is using the headphone mic, so sound quality is reduced." }
 
     @ObservationIgnored private var timer: Timer?
 
@@ -56,6 +59,14 @@ final class MicGuard {
         if input != current { input = current }
         let busy = devices.contains { $0.isHeadset && AudioHardware.isRunning($0.id) }
         if headsetMicInUse != busy { headsetMicInUse = busy }
+        let app = busy ? AudioHardware.appUsingHeadsetMic() : nil
+        if headsetMicApp != app { headsetMicApp = app }
+    }
+
+    /// Frees the headphone mic once, without turning Mic Guard on. Apps that picked it themselves keep it.
+    func useMacMic() {
+        if let builtIn = Self.inputDevices().first(where: { $0.transport == kAudioDeviceTransportTypeBuiltIn }) { _ = Self.setDefaultInput(builtIn.id) }
+        refresh()
     }
 
     // MARK: CoreAudio

@@ -1,3 +1,4 @@
+import AppKit
 import CoreAudio
 import Foundation
 
@@ -26,11 +27,11 @@ enum AudioHardware {
 
     static func devices() -> [AudioObjectID] { objects(kAudioHardwarePropertyDevices) }
 
-    private static func objects(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
-        var list = address(selector), size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr else { return [] }
+    private static func objects(_ selector: AudioObjectPropertySelector, of owner: AudioObjectID = system, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
+        var list = address(selector, scope), size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(owner, &list, 0, nil, &size) == noErr else { return [] }
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &ids) == noErr else { return [] }
+        guard AudioObjectGetPropertyData(owner, &list, 0, nil, &size, &ids) == noErr else { return [] }
         return ids
     }
 
@@ -44,6 +45,17 @@ enum AudioHardware {
             read(process, kAudioProcessPropertyIsRunningOutput, UInt32(0)) != 0
                 && string(process, kAudioProcessPropertyBundleID) != "systemsoundserverd"
         })
+    }
+
+    /// The name of an app recording from the headset, which is what puts it in call mode.
+    static func appUsingHeadsetMic() -> String? {
+        for process in objects(kAudioHardwarePropertyProcessObjectList) where read(process, kAudioProcessPropertyIsRunningInput, UInt32(0)) != 0 {
+            guard objects(kAudioProcessPropertyDevices, of: process, scope: kAudioObjectPropertyScopeInput).contains(where: { SonyFamily.isSupported(name: name($0)) }) else { continue }
+            if string(process, kAudioProcessPropertyBundleID).hasPrefix("com.apple.Sound-Settings") { return "System Settings" }
+            guard let app = NSRunningApplication(processIdentifier: read(process, kAudioProcessPropertyPID, pid_t(0)))?.localizedName else { continue }
+            return app.components(separatedBy: " Helper")[0]
+        }
+        return nil
     }
 
     /// True while any Mac app plays to, or records from, the headset.
