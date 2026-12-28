@@ -20,9 +20,14 @@ enum Snapshots {
         await render(MainView(model: model), "waiting", 860, 640, false, folder)
         model.headset.loadDemo(demo)
         model.idle.loadDemo()
+        demo.firmware = "2.4.1"
+        model.headset.loadDemo(demo)
+        await render(MainView(model: model, page: .headset), "headset-old-firmware", 860, 700, false, folder)
+        demo.firmware = "2.5.1"
+        model.headset.loadDemo(demo)
         for dark in [false, true] {
             for page in MainView.Page.allCases {
-                await render(MainView(model: model, page: page), "\(page)-\(dark ? "dark" : "light")", 860, page == .sound ? 860 : 640, dark, folder)
+                await render(MainView(model: model, page: page), "\(page)-\(dark ? "dark" : "light")", 860, page == .sound ? 860 : 700, dark, folder)
             }
             await render(MenuPanel(model: model).background(Color(nsColor: .windowBackgroundColor)), "menu-\(dark ? "dark" : "light")", 310, 460, dark, folder)
         }

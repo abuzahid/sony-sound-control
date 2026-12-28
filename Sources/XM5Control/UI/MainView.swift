@@ -63,6 +63,9 @@ private struct Rail: View {
                              state.isCharging ? "\(battery)%, charging" : "\(battery)% battery")
                     }
                     if let codec = state.codecName { fact("dot.radiowaves.right", "\(codec) audio") }
+                    if FirmwareCheck(state.firmware) == .older {
+                        fact("arrow.down.circle", "Firmware update available").foregroundStyle(.orange)
+                    }
                     if model.mic.headsetMicInUse {
                         fact("exclamationmark.triangle.fill", "Call mode, lower quality").foregroundStyle(.orange)
                     } else if let input = model.mic.input {
@@ -277,7 +280,13 @@ private struct HeadsetPage: View {
             SectionTitle(text: "This app")
             ToggleRow(title: "Open at login", isOn: model.opensAtLogin) { model.setOpensAtLogin($0) }
             if let firmware = state.firmware {
-                SettingRow(title: "Headphone firmware") { Text(firmware).foregroundStyle(.secondary) }
+                let check = FirmwareCheck(firmware)
+                SettingRow(title: "Headphone firmware", detail: check.detail) {
+                    HStack(spacing: 10) {
+                        Text(firmware).foregroundStyle(.secondary)
+                        if check == .older { Link("Update steps", destination: FirmwareCheck.updatePage) }
+                    }
+                }
             }
         }
     }

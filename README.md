@@ -69,6 +69,18 @@ The app then sets the headphones to "Never" and turns them off itself once nothi
 
 Once the headphones are off, only their power button can turn them on again.
 
+## Firmware
+
+Each time it connects, the app compares the headphones' firmware with 2.5.1, the version it was tested with. The result is under **Headset > This app**.
+
+| Firmware | What the app does |
+| --- | --- |
+| Older than 2.5.1 | Shows "Firmware update available" and links to Sony's update page |
+| 2.5.1 | Confirms it is the tested version |
+| Newer than 2.5.1 | Tells you this version is untested, and keeps working |
+
+The app does not install firmware itself. Sony provides updates through its Sound Connect phone app, the transfer method is not publicly documented, and Sony warns that an interrupted update can make the headphones unusable and that updates cannot be reversed.
+
 ## Troubleshooting
 
 | Problem | Try this |
@@ -82,7 +94,7 @@ Once the headphones are off, only their power button can turn them on again.
 
 - The headphones acknowledge but refuse changes to the touch panel setting, so the app has no switch for it.
 - macOS does not support LDAC. AAC is the best codec available.
-- Firmware updates still need Sony's Sound Connect app on a phone.
+- The app cannot install firmware. See [Firmware](#firmware).
 - Not yet tested on real headphones: changing connection priority, and the timer's power-off command.
 
 ## Development
