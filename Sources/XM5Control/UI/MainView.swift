@@ -1,0 +1,425 @@
+import AppKit
+import SwiftUI
+
+struct MainView: View {
+    let model: AppModel
+    @State var page: Page = .sound
+
+    enum Page: String, CaseIterable {
+        case sound = "Sound", headset = "Headset", devices = "Devices"
+        var symbol: String {
+            switch self {
+            case .sound: "slider.vertical.3"
+            case .headset: "headphones"
+            case .devices: "laptopcomputer.and.iphone"
+            }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Rail(model: model, page: $page).frame(width: 224)
+            Color.primary.opacity(0.12).frame(width: 1)
+            Group {
+                if model.headset.isConnected || page == .devices {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 30) {
+                            switch page {
+                            case .sound: SoundPage(model: model)
+                            case .headset: HeadsetPage(model: model)
+                            case .devices: DevicesPage(model: model)
+                            }
+                        }
+                        .padding(EdgeInsets(top: 38, leading: 32, bottom: 32, trailing: 32))
+                        .frame(maxWidth: 720, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    ConnectionHelp(headset: model.headset)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .overlay(alignment: .bottom) { MessageBar(headset: model.headset) }
+        }
+        .ignoresSafeArea()
+        .tint(.petrol)
+    }
+}
+
+private struct Rail: View {
+    let model: AppModel
+    @Binding var page: MainView.Page
+
+    var body: some View {
+        let state = model.headset.shown
+        VStack(alignment: .leading, spacing: 0) {
+            Text("XM5").font(.system(size: 40, weight: .bold).width(.expanded)).padding(.top, 48)
+            Text(statusText).foregroundStyle(.secondary).padding(.bottom, 22)
+            if model.headset.isConnected {
+                VStack(alignment: .leading, spacing: 9) {
+                    if let battery = state.battery {
+                        fact(state.isCharging ? "battery.100percent.bolt" : batterySymbol(battery),
+                             state.isCharging ? "\(battery)%, charging" : "\(battery)% battery")
+                    }
+                    if let codec = state.codecName { fact("dot.radiowaves.right", "\(codec) audio") }
+                    if model.mic.headsetMicInUse {
+                        fact("exclamationmark.triangle.fill", "Call mode, lower quality").foregroundStyle(.orange)
+                    } else if let input = model.mic.input {
+                        fact("mic", input.name)
+                    }
+                }
+                .padding(.bottom, 26)
+            }
+            ForEach(MainView.Page.allCases, id: \.self) { item in
+                Button { page = item } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: item.symbol).frame(width: 22)
+                        Text(item.rawValue)
+                    }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 9).padding(.vertical, 7)
+                        .background(page == item ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, -9)
+                .accessibilityAddTraits(page == item ? .isSelected : [])
+            }
+            Spacer()
+            if model.headset.isConnected { BestSoundButton(model: model) }
+        }
+        .padding(.horizontal, 22).padding(.bottom, 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(.regularMaterial)
+    }
+
+    private var statusText: String {
+        switch model.headset.phase {
+        case .connected: "Connected"
+        case .connecting: "Connecting…"
+        case .starting: "Starting…"
+        default: "Not connected"
+        }
+    }
+
+    private func fact(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).frame(width: 22)
+            Text(text).lineLimit(1).truncationMode(.tail)
+        }
+        .font(.callout)
+    }
+
+    private func batterySymbol(_ level: Int) -> String {
+        level > 87 ? "battery.100percent" : level > 62 ? "battery.75percent" : level > 37 ? "battery.50percent" : level > 12 ? "battery.25percent" : "battery.0percent"
+    }
+}
+
+struct BestSoundButton: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if model.hasBestSound {
+                Label("Best sound is on", systemImage: "checkmark.circle.fill").foregroundStyle(Color.petrol)
+                if model.beforeBestSound != nil {
+                    Button("Undo") { model.undoBestSound() }.buttonStyle(.link)
+                }
+            } else {
+                Button { model.applyBestSound() } label: { Text("Use best sound").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                Text("Noise cancelling, DSEE Extreme, and the Mac's own mic.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+private struct SoundPage: View {
+    let model: AppModel
+    @State private var naming = false
+    @State private var name = ""
+    @State private var askPriority = false
+
+    var body: some View {
+        let headset = model.headset, state = headset.shown
+        if state.noise != nil {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionTitle(text: "Noise")
+                NoisePicker(headset: headset)
+            }
+        }
+        if let eq = state.equalizer {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    SectionTitle(text: "Equalizer")
+                    Spacer()
+                    EqualizerMenu(model: model).fixedSize()
+                    Button("Save curve…") { name = ""; naming = true }
+                        .popover(isPresented: $naming, arrowEdge: .bottom) { nameForm }
+                }
+                if !state.equalizerAvailable {
+                    Text("The headphones have paused the equalizer. Another sound feature is using it.").foregroundStyle(.secondary)
+                }
+                EqualizerTrace(equalizer: eq) { band, level in model.edit { $0.bands[band] = level } }.frame(height: 236)
+                HStack(spacing: 12) {
+                    Text("Clear Bass")
+                    Slider(value: Binding(get: { Double(eq.clearBass) }, set: { value in
+                        model.edit { $0.clearBass = Int(value.rounded()) }
+                    }), in: -10...10).accessibilityLabel("Clear Bass")
+                    Text(signed(eq.clearBass)).monospacedDigit().frame(width: 28, alignment: .trailing)
+                }
+            }
+            .disabled(!state.equalizerAvailable)
+        }
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle(text: "Quality")
+            if let on = state.dsee {
+                ToggleRow(title: "DSEE Extreme", detail: "Restores high-frequency detail lost in compressed audio. Uses more battery.", isOn: on) { headset.perform(.dsee($0)) }
+            }
+            ToggleRow(title: "Mic Guard", detail: "Keeps the Mac's own microphone as input, so apps can't push the headphones into low-quality call mode. Turn it off to talk through the headphones.", isOn: model.mic.isOn) { model.mic.setOn($0) }
+            if let priority = state.priority {
+                SettingRow(title: "Connection priority", detail: "Choose stability if the sound drops out.") {
+                    Button(priority == .soundQuality ? "Switch to stability" : "Switch to sound quality") { askPriority = true }
+                }
+                .confirmationDialog("Change connection priority?", isPresented: $askPriority) {
+                    Button("Change and reconnect") { headset.perform(.priority(priority == .soundQuality ? .stableConnection : .soundQuality)) }
+                } message: { Text("Your sound will stop for a few seconds while the headphones reconnect.") }
+            }
+        }
+    }
+
+    private var nameForm: some View {
+        HStack {
+            TextField("Curve name", text: $name).frame(width: 180).onSubmit(save)
+            Button("Save", action: save).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(14)
+    }
+
+    private func save() {
+        model.saveCurve(named: name)
+        naming = false
+    }
+}
+
+struct EqualizerMenu: View {
+    let model: AppModel
+
+    var body: some View {
+        let state = model.headset.shown
+        Menu(title) {
+            Section("Sony presets") {
+                ForEach(state.presets.filter { !Equalizer.isEditable($0) }, id: \.self, content: preset)
+            }
+            Section("Stored on the headphones") {
+                ForEach(state.presets.filter(Equalizer.isEditable), id: \.self, content: preset)
+            }
+            if !model.curves.isEmpty {
+                Section("Saved on this Mac") {
+                    ForEach(model.curves) { curve in Button(curve.name) { model.apply(curve) } }
+                }
+                Menu("Delete saved curve") {
+                    ForEach(model.curves) { curve in Button(curve.name, role: .destructive) { model.delete(curve) } }
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        guard let eq = model.headset.shown.equalizer else { return "Equalizer" }
+        if eq.preset == Equalizer.manualPreset, let match = model.curves.first(where: { $0.bands == eq.bands && $0.clearBass == eq.clearBass }) { return match.name }
+        return Equalizer.name(of: eq.preset)
+    }
+
+    private func preset(_ id: UInt8) -> some View {
+        Button(Equalizer.name(of: id)) { model.headset.perform(.preset(id)) }
+    }
+}
+
+private struct HeadsetPage: View {
+    let model: AppModel
+
+    var body: some View {
+        let headset = model.headset, state = headset.shown
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "Speak-to-Chat")
+            if let on = state.speakToChat {
+                ToggleRow(title: "Pause when I speak", detail: "Your own voice, including singing along, pauses the music and lets outside sound in.", isOn: on) { headset.perform(.speakToChat($0)) }
+                if on, let sensitivity = state.chatSensitivity, let timeout = state.chatTimeout {
+                    SettingRow(title: "Voice sensitivity") {
+                        Picker("Voice sensitivity", selection: Binding(get: { sensitivity }, set: { headset.perform(.chatOptions($0, timeout)) })) {
+                            ForEach(ChatSensitivity.allCases, id: \.self) { Text($0.title) }
+                        }.fixedSize()
+                    }
+                    SettingRow(title: "Resume music after") {
+                        Picker("Resume music after", selection: Binding(get: { timeout }, set: { headset.perform(.chatOptions(sensitivity, $0)) })) {
+                            ForEach(ChatTimeout.allCases, id: \.self) { Text($0.title) }
+                        }.fixedSize()
+                    }
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "When you take them off")
+            if let on = state.pauseWhenRemoved {
+                ToggleRow(title: "Pause music", isOn: on) { headset.perform(.pauseWhenRemoved($0)) }
+            }
+        }
+        if let value = state.autoPowerOff {
+            VStack(alignment: .leading, spacing: 16) {
+                SectionTitle(text: "Power")
+                PowerOffRows(idle: model.idle, headsetSetting: value)
+            }
+        }
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "This app")
+            ToggleRow(title: "Open at login", isOn: model.opensAtLogin) { model.setOpensAtLogin($0) }
+            if let firmware = state.firmware {
+                SettingRow(title: "Headphone firmware") { Text(firmware).foregroundStyle(.secondary) }
+            }
+        }
+    }
+}
+
+private struct PowerOffRows: View {
+    let idle: IdlePowerOff
+    let headsetSetting: AutoPowerOff
+
+    private enum Mode: Hashable { case headset(AutoPowerOff), silence }
+
+    var body: some View {
+        let mode: Mode = idle.isOn ? .silence : .headset(headsetSetting)
+        SettingRow(title: "Turn off automatically", detail: detail(mode)) {
+            Picker("Turn off automatically", selection: Binding(get: { mode }, set: choose)) {
+                Text("When taken off").tag(Mode.headset(.whenTakenOff))
+                Text("After silence").tag(Mode.silence)
+                Text("Never").tag(Mode.headset(.never))
+            }.fixedSize()
+        }
+        if idle.isOn {
+            SettingRow(title: "Turn off after", detail: idle.status) {
+                Picker("Turn off after", selection: Binding(get: { idle.minutes }, set: { idle.turnOn(minutes: $0) })) {
+                    ForEach(IdlePowerOff.choices, id: \.self) { Text(IdlePowerOff.label($0)) }
+                }.fixedSize()
+            }
+        }
+    }
+
+    private func choose(_ mode: Mode) {
+        switch mode {
+        case .silence: idle.turnOn(minutes: idle.minutes)
+        case .headset(let setting): idle.turnOff(headsetSetting: setting)
+        }
+    }
+
+    private func detail(_ mode: Mode) -> String {
+        switch mode {
+        case .headset(.whenTakenOff): "The headphones turn off about 15 minutes after you take them off."
+        case .headset(.never): "The headphones stay on until you turn them off or the battery runs out."
+        case .silence: "Turns off when nothing has played, even if you are wearing them. Works while this app is open, the Mac is awake and the headphones are connected to it."
+        }
+    }
+}
+
+private struct DevicesPage: View {
+    let model: AppModel
+    @State private var requested: Bool?
+
+    var body: some View {
+        let headset = model.headset
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "Two devices at once")
+            if headset.isConnected, let on = headset.shown.multipoint {
+                ToggleRow(title: "Connect to two devices", detail: "Stay connected to this Mac and your iPhone together. While this is off, the headphones hold one device at a time.", isOn: on) { requested = $0 }
+                    .confirmationDialog(requested == true ? "Turn on two-device connection?" : "Turn off two-device connection?",
+                                        isPresented: Binding(get: { requested != nil }, set: { if !$0 { requested = nil } })) {
+                        Button(requested == true ? "Turn on and reconnect" : "Turn off and reconnect") {
+                            if let requested { headset.setSetting(HeadsetState.multipointKey, requested) }
+                        }
+                    } message: { Text("Your sound will stop for a few seconds while the headphones reconnect.") }
+            } else {
+                Text("Connect the headphones to this Mac to change this setting.").foregroundStyle(.secondary)
+            }
+        }
+        VStack(alignment: .leading, spacing: 14) {
+            SectionTitle(text: "Pair your iPhone")
+            step(1, "Turn on “Connect to two devices” above, and wait for the headphones to reconnect.")
+            step(2, "On the iPhone, open Settings, then Bluetooth. If WH-1000XM5 is listed, tap the info button and choose Forget This Device.")
+            step(3, "Turn the headphones off. Then hold the power button for about 5 seconds, until the light flashes blue and you hear “Pairing”.")
+            step(4, "On the iPhone, tap WH-1000XM5 under Other Devices.")
+            step(5, "On this Mac, choose WH-1000XM5 in Bluetooth settings if it doesn't reconnect by itself.")
+            Button("Open Bluetooth settings") { openSettings("com.apple.BluetoothSettings") }.padding(.top, 4)
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)").fontWeight(.semibold).foregroundStyle(Color.petrol).monospacedDigit().frame(width: 14, alignment: .trailing)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct ConnectionHelp: View {
+    let headset: HeadsetController
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "headphones").font(.system(size: 52, weight: .light)).foregroundStyle(Color.petrol)
+            Text(title).font(.title2.weight(.semibold))
+            Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            switch headset.phase {
+            case .starting, .connecting: ProgressView().controlSize(.small)
+            case .bluetoothDenied: Button("Open Privacy settings") { openSettings("com.apple.preference.security?Privacy_Bluetooth") }
+            case .failed: Button("Try again") { headset.retryNow() }
+            default: Button("Open Bluetooth settings") { openSettings("com.apple.BluetoothSettings") }
+            }
+        }
+        .padding(32)
+    }
+
+    private var title: String {
+        switch headset.phase {
+        case .bluetoothOff: "Bluetooth is off"
+        case .bluetoothDenied: "Allow Bluetooth access"
+        case .failed: "The headphones didn't respond"
+        case .waiting: "Connect your XM5"
+        case .starting: "Checking Bluetooth"
+        default: "Connecting to your XM5"
+        }
+    }
+
+    private var detail: String {
+        switch headset.phase {
+        case .bluetoothOff: "Turn on Bluetooth to control your headphones."
+        case .bluetoothDenied: "Turn on XM5 Control under Privacy & Security, Bluetooth. Then open the app again."
+        case .failed(let reason): "\(reason) Turn the headphones off and on, and close other apps that control them."
+        case .waiting: "Turn the headphones on and connect them in Bluetooth settings. The controls appear here by themselves."
+        case .starting: "If macOS asks to let XM5 Control use Bluetooth, choose Allow."
+        default: "Reading the current settings."
+        }
+    }
+}
+
+private struct MessageBar: View {
+    let headset: HeadsetController
+
+    var body: some View {
+        if let message = headset.message {
+            HStack(spacing: 12) {
+                Text(message).fixedSize(horizontal: false, vertical: true)
+                Button("Dismiss") { headset.dismissMessage() }.buttonStyle(.link)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            .padding(18)
+        }
+    }
+}
+
+func openSettings(_ pane: String) {
+    if let url = URL(string: "x-apple.systempreferences:\(pane)") { NSWorkspace.shared.open(url) }
+}
