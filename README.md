@@ -12,24 +12,42 @@ A Mac menu bar app for Sony 1000X headphones and earbuds, built and tested on th
 
 ## Features
 
-**Sound**
-- Noise cancelling, Ambient Sound with 20 levels and voice focus, or off
-- Headphone volume
-- Equalizer with the bands your model has, Clear Bass where available, Sony's presets, and your own saved curves
-- DSEE, and connection priority (sound quality or stability)
-- Microphone choice. **Automatic** uses the Mac's mic, so the headphones stay out of low-quality call mode, and the headphone mic when the lid is closed. You can also always use one, or let macOS choose
-- **Use best sound**, which turns on noise cancelling, DSEE and the automatic microphone in one click, with undo
+You only see the controls your model reports.
 
-**Headset**
-- Speak-to-Chat, with sensitivity and resume time
-- Pause music when you take the headphones off
-- Automatic power off: when taken off, after a chosen time without sound, or never
+### Sound
+- **Noise control:** noise cancelling, Ambient Sound with an adjustable level and voice focus, or off
+- **Volume:** a slider for the headphones' own volume, showing which device it applies to
+- **Equalizer:** drag the points on the curve, with five or ten bands depending on the model, and Clear Bass where available
+- **Presets:** Sony's presets, plus your own curves that you can save, apply and delete
+- **DSEE:** restores detail lost in compressed audio
+- **Connection priority:** sound quality or a stable connection
+- **Use best sound:** noise cancelling, DSEE, sound quality priority and the automatic microphone in one click, with undo
 
-**Devices**
-- Connect to two devices at once, with steps for pairing an iPhone
-- Switch to whichever device plays last, or choose the device yourself
+### Microphone
+- **Automatic:** the Mac's mic for better sound, or the headphone mic when the Mac's lid is closed
+- **Manual:** always the Mac's mic, always the headphone mic, or let macOS choose
+- **Call mode warning:** names the app that is using the headphone mic and lowering the sound quality
 
-You only see the controls your model reports. The menu bar shows the battery level and gives quick access to the main controls.
+### Two devices
+- **Two connections:** stay connected to the Mac and a phone together, with steps for pairing an iPhone
+- **Latest device wins:** starting sound on one device pauses the other ([details](#using-two-devices))
+- **Notifications don't pause your music:** the sound returns to the Mac by itself
+- **Calls are left alone:** the app does not move the sound to the Mac during a call
+- **Sound from:** choose the device yourself
+
+### Headset
+- **Speak-to-Chat:** pause when you speak, with voice sensitivity and resume time
+- **Wear detection:** pause music when you take the headphones off
+- **Automatic power off:** when taken off, after 5 minutes to 8 hours without sound, or never ([details](#the-power-off-timer))
+- **Firmware check:** shows the version, and links to Sony's update page if yours is older than the tested one
+
+### Mac app
+- **Menu bar panel:** battery level and the main controls, without opening the window
+- **Status at a glance:** battery, charging, Bluetooth audio format and current microphone
+- **Confirmed changes:** each setting is read back from the headphones, and you are told if they refuse it
+- **Reconnects by itself** after sleep or when the headphones are turned on again
+- **Open at login**, and light and dark mode
+- **Private:** no account, no tracking and no network connections
 
 ## Supported models
 
@@ -72,9 +90,10 @@ Sony's headphones normally stay with the first device until it stops. With **Swi
 
 | What happens | What the app does | Tested on the WH-1000XM5 |
 | --- | --- | --- |
-| The Mac starts playing while the headphones are on the phone | Pauses the phone if it is playing, then moves the sound to the Mac | The move took about 0.2 seconds. Pausing a phone that is playing is not tested yet |
-| The headphones move to the phone while the Mac plays, and the phone reports playback | Pauses the Mac after about a second | Not tested yet |
-| The headphones move to the phone for a notification or another short sound | Leaves the Mac playing and brings the sound back after about 2.5 seconds | Not tested yet |
+| The Mac starts playing while the headphones are on the phone | Pauses the phone if it is playing, then moves the sound to the Mac | The move took about 0.2 seconds. Works in everyday use |
+| The headphones move to the phone while the Mac plays, and the phone reports playback | Pauses the Mac after about a second | Works in everyday use |
+| The headphones move to the phone for a notification or another short sound | Leaves the Mac playing and brings the sound back after about 2.5 seconds | Works in everyday use |
+| You take a call on the phone | Leaves the sound on the phone during the call, then brings it back to the Mac. The Mac is not paused | Not fully tested yet |
 | The phone starts but the headphones stay on the Mac | Nothing, because the app is not told. Choose the phone under **Sound from** | |
 
 - It works only while the app is open and connected, on models that report source switching.
@@ -127,7 +146,7 @@ The app does not install firmware itself. Sony provides updates through its Soun
 - The WH-1000XM5 acknowledges but refuses changes to the touch panel setting, so the app has no switch for it.
 - macOS does not support LDAC. AAC is the best codec available.
 - The app cannot install firmware. See [Firmware](#firmware).
-- Not yet tested on real headphones: changing connection priority, pausing a phone that is playing, and the timer's power-off command.
+- Not yet tested on real headphones: changing connection priority, the timer's power-off command, and the automatic microphone with the lid closed.
 
 ## Development
 
